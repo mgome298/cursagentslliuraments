@@ -1,0 +1,87 @@
+# Plan: Lliuraments — a single-teacher delivery-tracking web app
+
+## Objective
+
+A local web app for one teacher to track a group's project deliveries. It shows one table with a row per student and a column per practice; each cell shows whether the delivery was **submitted on time**, **late** or **pending**. The teacher marks a delivery by entering its date (once marked it is locked and can only be undone through a confirm dialog), and can add, rename and delete students and practices. The table shows per-student totals (submitted / late / pending) and per-practice delivery percentage and days remaining until the due date. No login, single user, runs on the teacher's machine at `http://localhost:3000` via `npm start`.
+
+## Folder structure
+
+```
+cursagentslliuraments/
+├── server.js              # HTTP server: static files + /api routes (only node:http, node:fs)
+├── package.json           # "start": "node server.js", "test": "node --test"; no dependencies
+├── data/
+│   └── lliuraments.json   # data file (created/updated by the server)
+├── test/
+│   ├── summary.test.js    # tests for status/summary computations
+│   └── store.test.js      # tests for data-file load/save/mutations
+└── webs/                  # everything the browser loads
+    ├── index.html         # the single page (the table)
+    ├── css/
+    │   └── styles.css
+    └── js/
+        ├── logic.js       # PURE logic, shared by server and browser (ES module)
+        ├── store.js       # data file load/save + mutations (Node-only, tested directly)
+        └── app.js         # page code: fetch /api, render, event handlers
+```
+
+- `logic.js` and `store.js` are plain ES modules with no DOM/HTTP dependencies, so `node --test` can import them directly — no install step, no build step.
+- `server.js` is thin: URL routing, JSON body parsing, static file serving from `webs/`, and calls into `store.js`/`logic.js`.
+
+## Data model (`data/lliuraments.json`)
+
+```json
+{
+  "practices":  [{ "id": 1, "title": "Practice 1", "dueDate": "2026-02-15" }],
+  "students":   [{ "id": 1, "name": "Anna García", "group": "2DAM" }],
+  "deliveries": [{ "studentId": 1, "practiceId": 1, "date": "2026-02-20" }]
+}
+```
+
+- `id`s are auto-incremented integers (next id = max existing id + 1).
+- `deliveries` is keyed by the unique pair `(studentId, practiceId)`; `date` is the delivery date (`YYYY-MM-DD`).
+- **Status is derived, never stored**: no delivery → `pending`; `date <= dueDate` → `on-time`; `date > dueDate` → `late`. This keeps the file consistent and the logic trivially testable.
+
+## API (all JSON under `/api`)
+
+| Method & path | Effect |
+|---|---|
+| `GET /api/data` | returns the whole document (students, practices, deliveries) |
+| `POST /api/students` `{ name, group }` | create student (id auto) |
+| `PUT /api/students/:id` `{ name, group }` | rename / change group |
+| `DELETE /api/students/:id` | delete student **and** its deliveries |
+| `POST /api/practices` `{ title, dueDate }` | create practice |
+| `PUT /api/practices/:id` `{ title, dueDate }` | edit practice |
+| `DELETE /api/practices/:id` | delete practice **and** its deliveries |
+| `PUT /api/deliveries/:studentId/:practiceId` `{ date }` | mark a delivery (409 if already marked → locked) |
+| `DELETE /api/deliveries/:studentId/:practiceId` | undo a delivery (removes the entry) |
+
+Errors return JSON: `400` invalid payload (missing/blank name, bad date format, etc.), `404` unknown id, `409` locked delivery. Unknown `/api/*` paths → 404.
+
+## Testing strategy
+
+**Automated (`node --test`, nothing installed, no browser needed):**
+- `test/summary.test.js` — pure logic in `logic.js`: status from `date` vs `dueDate` (on-time / late / pending, including the boundary "due date itself counts as on time"); per-student submitted/late/pending counts; per-practice delivery % and days-remaining (negative = overdue, zero = due today).
+- `test/store.test.js` — `store.js` against a temporary `data/` file: id auto-increment; cascade delete of deliveries when a student or practice is removed; rejecting a duplicate delivery (locked); undo removes the entry; invalid input rejected before writing; the file survives a reload (load → mutate → save → reload).
+
+**Manual checklist (done by hand in the browser):**
+- Visual design quality, mobile layout (horizontal table scroll on narrow screens), accessibility (keyboard navigation, status announced as text and not only by color, readable contrast).
+- The confirm dialog when undoing a delivery.
+- Dates entered through the native date picker.
+- Behavior with an empty `data/lliuraments.json` and with a hand-edited one (the teacher may edit the file directly).
+
+## The six features, in build order
+
+1. **Read-only table served from disk** — The teacher starts the server with `npm start`, opens `http://localhost:3000` and sees the complete grid of students × practices with each cell showing on-time / late / pending, plus per-student totals and per-practice delivery % and days-to-deadline, all computed from a hand-written `data/lliuraments.json`; nothing is editable yet.
+2. **Mark a delivery** — The teacher clicks an empty (pending) cell, picks the delivery date in a date picker and confirms, and the cell immediately turns green (on time) or amber (late), with the row and column totals updating on the spot.
+3. **Locked cells and undo** — The teacher can no longer change a marked cell by clicking it (the cell is locked and shows its date on hover/focus); to change a mistake they press an explicit "undo" button that first asks for confirmation, and after confirming the cell goes back to pending.
+4. **Manage students** — The teacher adds a new student (name and group) and sees them appear as a new row with all cells pending, renames an existing student, and deletes a student, which removes their row and all their deliveries.
+5. **Manage practices** — The teacher adds a new practice (title and due date) and sees it appear as a new column, edits an existing practice's title or due date (recomputing on-time/late statuses and days remaining accordingly), and deletes a practice, which removes its column and its deliveries.
+6. **Polish: mobile and accessibility** — The teacher can comfortably use the app on a phone (sticky first column and header, horizontal scroll, readable touch targets) and navigate the whole table with the keyboard alone, with statuses announced as text to screen readers — the app now looks and feels like a finished product.
+
+---
+
+Two small decisions made that may be revisited before implementation:
+
+- **Due date itself counts as on time** (`date <= dueDate` → on-time). Change if "late" should include the due date itself.
+- **Deleting a student/practice cascades to their deliveries** (otherwise the table would show ghost statuses for deleted rows/columns).

@@ -8,6 +8,7 @@ import {
   studentSummary,
   practiceSummary,
   formatDate,
+  markDelivery,
 } from "../webs/lliuraments.js";
 
 test("statusFor returns pending when there is no delivery", () => {
@@ -67,4 +68,66 @@ test("practiceSummary returns zero daysRemaining when it is the due date", () =>
 
 test("formatDate converts ISO dates to DD/MM/YYYY", () => {
   assert.equal(formatDate("2026-02-20"), "20/02/2026");
+});
+
+// A small document with the same shape as data/lliuraments.json.
+function makeData() {
+  return {
+    practices: [
+      { id: 1, title: "Variables and Types", dueDate: "2026-10-15" },
+      { id: 2, title: "Control Structures", dueDate: "2026-11-05" },
+    ],
+    students: [
+      { id: 1, name: "Anna García", group: "2DAM" },
+      { id: 2, name: "Marc Puig", group: "2DAM" },
+    ],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-14" }],
+  };
+}
+
+test("markDelivery marks an unmarked pair and returns a new document", () => {
+  const data = makeData();
+  const result = markDelivery(data, 2, 2, "2026-11-20");
+  assert.equal(result.ok, true);
+  assert.equal(result.data.deliveries.length, 2);
+  assert.deepEqual(result.data.deliveries.at(-1), { studentId: 2, practiceId: 2, date: "2026-11-20" });
+});
+
+test("markDelivery does not mutate the input document", () => {
+  const data = makeData();
+  const before = structuredClone(data);
+  const result = markDelivery(data, 2, 2, "2026-11-20");
+  assert.equal(result.ok, true);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.deliveries, data.deliveries);
+  assert.deepEqual(data, before);
+});
+
+test("markDelivery rejects an already-marked pair with 409", () => {
+  const data = makeData();
+  const result = markDelivery(data, 1, 1, "2026-10-20");
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 409);
+  assert.equal(typeof result.error, "string");
+});
+
+test("markDelivery rejects an unknown student or practice with 404", () => {
+  const data = makeData();
+  const unknownStudent = markDelivery(data, 99, 1, "2026-10-20");
+  assert.equal(unknownStudent.ok, false);
+  assert.equal(unknownStudent.status, 404);
+  assert.equal(typeof unknownStudent.error, "string");
+
+  const unknownPractice = markDelivery(data, 1, 99, "2026-10-20");
+  assert.equal(unknownPractice.ok, false);
+  assert.equal(unknownPractice.status, 404);
+});
+
+test("markDelivery rejects a missing or malformed date with 400", () => {
+  const data = makeData();
+  for (const date of [undefined, "", "20-10-2026", "2026-13-01", "2026-02-30"]) {
+    const result = markDelivery(data, 2, 2, date);
+    assert.equal(result.ok, false, `date ${String(date)} must be rejected`);
+    assert.equal(result.status, 400);
+  }
 });

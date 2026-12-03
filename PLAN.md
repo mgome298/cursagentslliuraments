@@ -87,5 +87,5 @@ Two small decisions made that may be revisited before implementation:
 ## Tasks
 
 - 1:[done] T01 · Read-only table served from disk — `tasks/T01-read-only-table.md`
-- 2:[ready] T02 · Mark a delivery — `tasks/T02-mark-a-delivery.md` (Depends on: T01)
-- 3:[backlog] T03 · Locked cells and undo — `tasks/T03-locked-cells-and-undo.md` (Depends on: T02)
+- 2:[done] T02 · Mark a delivery — `tasks/T02-mark-a-delivery.md` (Depends on: T01)
+- 3:[ready] T03 · Locked cells and undo — `tasks/T03-locked-cells-and-undo.md` (Depends on: T02)

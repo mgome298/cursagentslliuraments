@@ -64,3 +64,46 @@ export function formatDate(isoDate) {
   const [year, month, day] = isoDate.split("-");
   return `${day}/${month}/${year}`;
 }
+
+/**
+ * True for a real calendar date written as "YYYY-MM-DD" (UTC), so a
+ * round-trip through Date rejects impossible days like "2026-02-30".
+ */
+export function isValidDate(isoDate) {
+  if (typeof isoDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    return false;
+  }
+  const parsed = parseIsoDate(isoDate);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.toISOString().slice(0, 10) === isoDate;
+}
+
+/**
+ * Mark one delivery on a copy of the document (the input is never mutated).
+ * - unknown student or practice -> { ok: false, status: 404, error }
+ * - the pair already has a delivery -> { ok: false, status: 409, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function markDelivery(data, studentId, practiceId, date) {
+  if (!isValidDate(date)) {
+    return { ok: false, status: 400, error: "Invalid delivery date" };
+  }
+  const student = data.students.find((item) => item.id === studentId);
+  const practice = data.practices.find((item) => item.id === practiceId);
+  if (!student || !practice) {
+    return { ok: false, status: 404, error: "Unknown student or practice" };
+  }
+  const exists = data.deliveries.some(
+    (item) => item.studentId === studentId && item.practiceId === practiceId,
+  );
+  if (exists) {
+    return { ok: false, status: 409, error: "This delivery is already marked" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      deliveries: [...data.deliveries, { studentId, practiceId, date }],
+    },
+  };
+}

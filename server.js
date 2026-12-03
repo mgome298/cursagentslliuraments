@@ -1,10 +1,14 @@
-// Thin HTTP server: static files from webs/ + the /api/data route.
-// Node built-ins only. The data file is read from disk on every request.
+// Thin HTTP server: static files from webs/ + the /api JSON routes.
+// Node built-ins only. The data file is read from disk on every request and
+// rewritten (temp file + rename) on every successful write.
 
 import { createServer as createHttpServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+
+import { markDelivery } from "./webs/lliuraments.js";
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "webs");
 
@@ -14,9 +18,39 @@ const CONTENT_TYPES = {
   ".js": "text/javascript; charset=utf-8",
 };
 
+// The PUT route is "/api/deliveries/<studentId>/<practiceId>" with numeric ids.
+const DELIVERY_ROUTE = /^\/api\/deliveries\/(\d+)\/(\d+)$/;
+
+const MAX_BODY_BYTES = 100 * 1024;
+
 function sendJson(res, statusCode, body) {
   res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(body));
+}
+
+/**
+ * Collect the request body (capped at MAX_BODY_BYTES) into a string.
+ * Resolves with null when the body exceeds the limit.
+ */
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    let aborted = false;
+    req.on("data", (chunk) => {
+      if (aborted) return;
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        aborted = true;
+        resolve(null);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (!aborted) resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+  });
 }
 
 /**
@@ -63,6 +97,57 @@ export function createServer(dataFile) {
       } catch {
         sendJson(res, 404, { error: "Data file not found" });
       }
+      return;
+    }
+
+    const deliveryMatch = DELIVERY_ROUTE.exec(pathname);
+    if (req.method === "PUT" && deliveryMatch) {
+      const studentId = Number(deliveryMatch[1]);
+      const practiceId = Number(deliveryMatch[2]);
+
+      const body = await readBody(req);
+      if (body === null) {
+        sendJson(res, 400, { error: "Request body too large" });
+        return;
+      }
+
+      let payload;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        sendJson(res, 400, { error: "Invalid JSON body" });
+        return;
+      }
+
+      let result;
+      try {
+        // Read from disk on every request: no in-memory copy of the data.
+        const raw = await readFile(dataFile, "utf8");
+        result = markDelivery(JSON.parse(raw), studentId, practiceId, payload?.date);
+      } catch {
+        sendJson(res, 404, { error: "Data file not found" });
+        return;
+      }
+
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error });
+        return;
+      }
+
+      try {
+        // Atomic save: write a temp file next to the data, then rename it.
+        const tempFile = `${dataFile}.${process.pid}.${randomUUID()}.tmp`;
+        await writeFile(tempFile, `${JSON.stringify(result.data, null, 2)}\n`, "utf8");
+        await rename(tempFile, dataFile);
+        sendJson(res, 200, result.data);
+      } catch {
+        sendJson(res, 500, { error: "Could not save the data file" });
+      }
+      return;
+    }
+
+    if (deliveryMatch) {
+      sendJson(res, 404, { error: "Not found" });
       return;
     }
 

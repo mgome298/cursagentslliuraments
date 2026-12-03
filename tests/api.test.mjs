@@ -123,3 +123,102 @@ test("path traversal outside webs/ answers 404", async () => {
     await app.close();
   }
 });
+
+function putDelivery(app, studentId, practiceId, body) {
+  return fetch(`${app.base}/api/deliveries/${studentId}/${practiceId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+test("PUT /api/deliveries/:studentId/:practiceId saves and answers the full document", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await putDelivery(app, 4, 3, { date: "2026-12-01" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.students.length, 5);
+    assert.equal(document.practices.length, 3);
+    assert.equal(document.deliveries.length, 12);
+    assert.ok(document.deliveries.some((d) => d.studentId === 4 && d.practiceId === 3 && d.date === "2026-12-01"));
+
+    // The saved file and a later GET /api/data see the new delivery too.
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.equal(saved.deliveries.length, 12);
+    const again = await fetch(`${app.base}/api/data`, { cache: "no-store" });
+    assert.equal((await again.json()).deliveries.length, 12);
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT with a malformed body or an invalid date answers 400 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    for (const body of ["no-es-json", '{"date": "20/12/2026"}', '{"date": "2026-13-45"}', "{}"]) {
+      const response = await putDelivery(app, 4, 3, body);
+      assert.equal(response.status, 400, `body ${body} must answer 400`);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      const error = await response.json();
+      assert.equal(typeof error.error, "string");
+    }
+
+    // No failed request touched the data file.
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT with an unknown student or practice answers 404", async () => {
+  const app = await startTestServer();
+  try {
+    for (const [studentId, practiceId] of [[99, 1], [1, 99]]) {
+      const response = await putDelivery(app, studentId, practiceId, { date: "2026-12-01" });
+      assert.equal(response.status, 404);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      const error = await response.json();
+      assert.equal(typeof error.error, "string");
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT on a pair that already has a delivery answers 409", async () => {
+  const app = await startTestServer();
+  try {
+    // (1, 1) already has a delivery in the fixture data…
+    const already = await putDelivery(app, 1, 1, { date: "2026-10-20" });
+    assert.equal(already.status, 409);
+    assert.equal(typeof (await already.json()).error, "string");
+
+    // …and a second PUT on a free pair is rejected the same way.
+    assert.equal((await putDelivery(app, 4, 3, { date: "2026-12-01" })).status, 200);
+    const second = await putDelivery(app, 4, 3, { date: "2026-12-02" });
+    assert.equal(second.status, 409);
+    assert.equal(typeof (await second.json()).error, "string");
+  } finally {
+    await app.close();
+  }
+});
+
+test("no test modifies data/lliuraments.json", async () => {
+  const app = await startTestServer();
+  try {
+    const original = await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8");
+    await putDelivery(app, 4, 3, { date: "2026-12-01" });
+    // The temporary copy moved, the original file did not.
+    assert.equal(await readFile(app.dataFile, "utf8") !== original, true);
+    assert.equal(await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8"), original);
+  } finally {
+    await app.close();
+  }
+});

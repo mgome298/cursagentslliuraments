@@ -19,6 +19,8 @@
   --badge-pending-ink: #4c5563;
   --error-bg: #fdecea;
   --error-ink: #8f2b22;
+  --accent: #2456a6;
+  --accent-ink: #ffffff;
 }
 
 * {
@@ -153,6 +155,59 @@ body {
   color: var(--badge-pending-ink);
 }
 
+/* Marking a delivery: the pending cell becomes a small date form. */
+td.editable {
+  cursor: pointer;
+}
+
+td.editable:hover .badge {
+  background: #dfe4ea;
+}
+
+td.editing {
+  white-space: normal;
+}
+
+.editor-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.editor-date {
+  background: var(--card);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  margin-block-start: var(--space-1);
+  padding: 2px var(--space-1);
+}
+
+.btn {
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent-ink);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-inline-start: var(--space-1);
+  padding: 3px var(--space-2);
+}
+
+.btn:hover {
+  filter: brightness(1.15);
+}
+
+button:focus-visible,
+input:focus-visible,
+td.editable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .resum {
   margin: var(--space-2) 0 0;
   padding-left: var(--space-5);
@@ -177,6 +232,18 @@ body {
     height: 44px;
     padding-block: var(--space-1);
     white-space: nowrap;
+  }
+
+  /* The date form keeps its own line inside the cell. */
+  .grid td.editing {
+    align-items: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    flex-direction: column;
+    height: auto;
+    justify-content: center;
+    min-height: 44px;
+    white-space: normal;
   }
 
   /* A practice header stays narrow and may wrap its title to two lines. */

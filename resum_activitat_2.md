@@ -3,7 +3,7 @@
 
 Nota per l'Albert: Aquest fitxer és un resum generat des del propi opencode. Com que a les instruccions demanava sortir del opencode, va perdre la memòria de la sessió i li vaig passar l'enunciat perquè pogués completar el resum.
 
-Resum del que s'ha fet en aquesta sessió per muntar l'**arnès SDD** (Spec Driven Development) del projecte **Lliuraments** i fer-li implementar i validar la **primera funcionalitat** (la T01). L'objectiu de la sessió no era acabar l'aplicació, sinó construir l'estructura de feina (agents, comandes, skills, proves i tasques) que permetrà que l'agent treballi de manera autònoma i verificable a les sessions següents.
+Resum del que s'ha fet en aquesta sessió per muntar l'**arnès SDD** (Spec Driven Development) del projecte **Lliuraments** i fer-li implementar i validar les **dues primeres funcionalitats** (la T01 i la T02). L'objectiu de la sessió no era acabar l'aplicació, sinó construir l'estructura de feina (agents, comandes, skills, proves i tasques) que permetrà que l'agent treballi de manera autònoma i verificable a les sessions següents.
 
 Recordem el punt de partida (heretat de la T1): a l'arrel ja hi havia `opencode.json`, `.gitignore`, `PLAN.md` (amb el pla i la llista de sis funcionalitats) i `data/lliuraments.json` (les dades d'exemple).
 
@@ -92,6 +92,18 @@ S'ha executat `/next-task` **una vegada** i l'arnès ha funcionat de principi a 
 - **Una dada, en un sol lloc**: l'ordre i l'estat de les tasques són a `PLAN.md` (`## Tasks`), no als fitxers de tasca; aquests només contenen l'especificació (el contracte).
 - **Un commit per tasca**: l'orchestrator stageja només els fitxers d'aquella tasca; mai barreja canvis no relacionats en un mateix commit.
 
+## 9. Execució de la T02 amb `/next-task`
+
+S'ha tornat a executar `/next-task` i l'arnès ha tornat a funcionar de principi a fi, ara amb la T02 (marcar un lliurament):
+
+1. L'**orchestrator** ha triat la T02 (`[ready]`, ja que depenia de la T01, feta) i l'ha passada a `[in progress]`.
+2. El **programmer** ha afegit l'única operació d'escriptura que li faltava la graella:
+   - **Servidor**: nova ruta `PUT /api/deliveries/:studentId/:practiceId` (200 amb el document complet actualitzat; 400 per JSON malformat / data invàlida / sense `date`; 404 per parell desconegut; 409 per parell ja marcat; els errors no toquen mai el fitxer de dades; escriptura atòmica amb fitxer temporal + `rename`).
+   - **Lògica**: `markDelivery(data, studentId, practiceId, date)` i `isValidDate` a `webs/lliuraments.js`; retorna un document **nou** (mai muta l'entrada) o `{ok:false, status, error}`.
+   - **Pàgina**: les cel·les pendents ara són clicables i mostren un selector de data `Data de lliurament` amb els botons `Desa` i `Cancel·la`; en desar, la pàgina es torna a dibuixar des de la resposta de l'API (cel·la `Lliurat`/`Tard` + data, i es recompten els totals per alumne i per pràctica). Només `textContent`.
+3. El **reviewer** ho ha validat: **`npm test` en verd, 25/25** (els 15 de la T01 + 10 nous: 5 de lògica per a `markDelivery` i 5 de l'API per a la ruta `PUT`) i els quatre criteris d'acceptació, tots OK, sense regressions.
+4. L'orchestrator ha marcat la T02 `[done]`, ha alliberat la T03 (ara `[ready]`, perquè la seva dependència —la T02— ja és feta) i n'ha fet **un sol commit** amb només els fitxers d'aquesta tasca (`server.js`, `webs/*`, `tests/*` i `PLAN.md`).
+
 ## Estat actual del repositori
 
 | Fitxer / carpeta | Rol |
@@ -101,16 +113,17 @@ S'ha executat `/next-task` **una vegada** i l'arnès ha funcionat de principi a 
 | `.agents/agents/` | `orchestrator.md`, `programmer.md`, `reviewer.md` (amb els permisos justos) |
 | `.agents/commands/next-task.md` | la comanda que posa l'equip a fer una tasca |
 | `.agents/skills/` | `code-review/SKILL.md` i `project-design/SKILL.md` |
-| `tasks/` | `T01-read-only-table.md` (feta), `T02-mark-a-delivery.md` (pendent), `T03-locked-cells-and-undo.md` (pendent) |
+| `tasks/` | `T01-read-only-table.md` (feta), `T02-mark-a-delivery.md` (feta), `T03-locked-cells-and-undo.md` (pendent) |
 | `server.js` | servidor de fitxers estàtics + rutes `/api` (Node built-ins) |
 | `webs/` | `index.html`, `styles.css`, `main.js` (DOM) i `lliuraments.js` (lògica pura) |
-| `tests/` | `lliuraments.test.mjs` (9 proves) i `api.test.mjs` (6 proves) — 15/15 en verd |
+| `tests/` | `lliuraments.test.mjs` (14 proves) i `api.test.mjs` (11 proves) — 25/25 en verd |
 | `data/lliuraments.json` | les dades, que cap test modifica |
 
-A `PLAN.md`, la T01 és `[done]`, la T02 és `[ready]` (depèn de la T01, ara feta) i la T03 continua `[backlog]` (depèn de la T02).
+A `PLAN.md`, la T01 i la T02 són `[done]` i la T03 és `[ready]` (depèn de la T02, ara feta).
 
 ## Commits d'aquesta sessió
 
 - **`0883a00`** — *"T01: Read-only table served from disk"* — fruit d'executar `/next-task`: conté l'arnès (`AGENTS.md`, `.agents/`, `package.json`, `tasks/`, `tests/`, `webs/`, `server.js`) i marca la T01 com a feta amb `npm test` en verd (15/15).
+- **`7a8a22f`** — *"T02: Mark a delivery"* — fruit d'un segon `/next-task`: afegeix la ruta `PUT /api/deliveries/...`, la funció `markDelivery` i la cel·la editable, amb `npm test` en verd (25/25).
 
-L'aplicació queda **a mitges, expressament**: ja arrenca i mostra la taula d'alumnes × pràctiques, però encara no es pot editar. La T02 (marcar un lliurament) i la T03 (cel·les bloquejades i desfer) queden pendents a `PLAN.md`; a la sessió de bucles agèntics l'agent les acabarà tasca a tasca amb `/next-task`.
+L'aplicació queda **a mitges, expressament**: ja arrenca, mostra la taula d'alumnes × pràctiques i ara **ja es pot marcar un lliurament** clicant una cel·la. El que encara no hi és és el bloqueig de cel·les i desfer (T03), que es resoldrà a la sessió de bucles agèntics amb `/next-task`.

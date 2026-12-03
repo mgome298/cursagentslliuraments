@@ -1,0 +1,92 @@
+// Thin HTTP server: static files from webs/ + the /api/data route.
+// Node built-ins only. The data file is read from disk on every request.
+
+import { createServer as createHttpServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "webs");
+
+const CONTENT_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+};
+
+function sendJson(res, statusCode, body) {
+  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(body));
+}
+
+/**
+ * True when a relative path would escape the webs/ directory.
+ */
+function escapesWebs(relative) {
+  const normalized = path.normalize(relative);
+  return (
+    normalized === ".." ||
+    normalized.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(normalized)
+  );
+}
+
+/**
+ * Map a URL path to a file directly inside webs/, or null when the path
+ * escapes that directory (path traversal) or is not a served file.
+ */
+function resolveStaticFile(pathname, rawTarget) {
+  const toRelative = (p) => (p === "/" ? "index.html" : p.replace(/^\/+/, ""));
+  const decoded = toRelative(pathname);
+  const raw = toRelative(rawTarget.split("?")[0]);
+  if (escapesWebs(decoded) || escapesWebs(raw)) {
+    return null;
+  }
+  return path.join(WEB_DIR, decoded);
+}
+
+export function createServer(dataFile) {
+  return createHttpServer(async (req, res) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    } catch {
+      sendJson(res, 404, { error: "Not found" });
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/data") {
+      try {
+        // Read from disk on every request: no in-memory copy of the data.
+        const raw = await readFile(dataFile, "utf8");
+        sendJson(res, 200, JSON.parse(raw));
+      } catch {
+        sendJson(res, 404, { error: "Data file not found" });
+      }
+      return;
+    }
+
+    const filePath = req.method === "GET" ? resolveStaticFile(pathname, req.url) : null;
+    if (filePath) {
+      const extension = path.extname(filePath);
+      try {
+        const content = await readFile(filePath);
+        res.writeHead(200, { "Content-Type": CONTENT_TYPES[extension] ?? "text/plain; charset=utf-8" });
+        res.end(content);
+      } catch {
+        sendJson(res, 404, { error: "Not found" });
+      }
+      return;
+    }
+
+    sendJson(res, 404, { error: "Not found" });
+  });
+}
+
+// Only listen when run directly, so tests can start the server on port 0.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dataFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "data", "lliuraments.json");
+  createServer(dataFile).listen(process.env.PORT || 3000, () => {
+    console.log(`Server listening on http://localhost:${process.env.PORT || 3000}`);
+  });
+}

@@ -8,25 +8,23 @@ A local web app for one teacher to track a group's project deliveries. It shows 
 
 ```
 cursagentslliuraments/
-├── server.js              # HTTP server: static files + /api routes (only node:http, node:fs)
-├── package.json           # "start": "node server.js", "test": "node --test"; no dependencies
+├── server.js              # HTTP server: static files + /api routes (Node built-ins only: node:http, node:fs, node:path…)
+├── package.json           # "type": "module"; "start": "node server.js", "test": "node --test"; no dependencies
 ├── data/
-│   └── lliuraments.json   # data file (created/updated by the server)
-├── test/
-│   ├── summary.test.js    # tests for status/summary computations
-│   └── store.test.js      # tests for data-file load/save/mutations
-└── webs/                  # everything the browser loads
+│   └── lliuraments.json   # data file (read on every request, saved on every change; never cached in memory)
+├── tests/
+│   ├── lliuraments.test.mjs  # tests for the pure logic in webs/lliuraments.js (node:test + node:assert)
+│   └── api.test.mjs          # API tests: start createServer on port 0 with a temporary copy of the data
+└── webs/                  # everything the browser loads (nothing web-related lives at the repo root)
     ├── index.html         # the single page (the table)
-    ├── css/
-    │   └── styles.css
-    └── js/
-        ├── logic.js       # PURE logic, shared by server and browser (ES module)
-        ├── store.js       # data file load/save + mutations (Node-only, tested directly)
-        └── app.js         # page code: fetch /api, render, event handlers
+    ├── styles.css         # all styles, no style attributes in the HTML
+    ├── main.js            # DOM code: fetch /api, render, event handlers
+    └── lliuraments.js     # PURE logic, one ES module used by both the page and server.js
 ```
 
-- `logic.js` and `store.js` are plain ES modules with no DOM/HTTP dependencies, so `node --test` can import them directly — no install step, no build step.
-- `server.js` is thin: URL routing, JSON body parsing, static file serving from `webs/`, and calls into `store.js`/`logic.js`.
+- `webs/lliuraments.js` holds the app logic as pure functions, separate from the DOM code (`main.js`) and from the server. `server.js` imports it directly, so `node --test` can test it without a browser or an install step.
+- `server.js` is thin: URL routing, JSON body parsing, static file serving from `webs/`, and calls into `webs/lliuraments.js`. It exports `createServer(dataFile)` (the server without listening); it only listens on `process.env.PORT || 3000` with `data/lliuraments.json` when run directly.
+- The page gets data from `GET /api/data` with `fetch` and `cache: "no-store"`, and saves every change through the API: it never reads the JSON file directly and carries no data written in its code or HTML.
 
 ## Data model (`data/lliuraments.json`)
 
@@ -85,3 +83,9 @@ Two small decisions made that may be revisited before implementation:
 
 - **Due date itself counts as on time** (`date <= dueDate` → on-time). Change if "late" should include the due date itself.
 - **Deleting a student/practice cascades to their deliveries** (otherwise the table would show ghost statuses for deleted rows/columns).
+
+## Tasks
+
+- 1:[done] T01 · Read-only table served from disk — `tasks/T01-read-only-table.md`
+- 2:[ready] T02 · Mark a delivery — `tasks/T02-mark-a-delivery.md` (Depends on: T01)
+- 3:[backlog] T03 · Locked cells and undo — `tasks/T03-locked-cells-and-undo.md` (Depends on: T02)

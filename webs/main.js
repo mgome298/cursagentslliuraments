@@ -26,6 +26,12 @@ let lastData = null;
 let editingCell = null;
 let errorMessage = null;
 
+// Id of the student whose row is being renamed (null when none) and the
+// current values of the add-student form, kept so a re-render does not lose
+// what the teacher typed.
+let editingStudent = null;
+let studentDraft = { name: "", group: "" };
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -115,6 +121,85 @@ function lockedCellContent(student, practice, delivery, status) {
   return cell;
 }
 
+// The name cell of a student row: the name plus the two small text-only
+// actions "Canvia el nom" and "Elimina", on the same line.
+function studentNameCell(student) {
+  const cell = element("th", "student");
+  cell.scope = "row";
+  cell.append(element("span", "student-name", student.name));
+
+  const actions = element("span", "student-actions");
+
+  const rename = element("button", "btn-inline", "Canvia el nom");
+  rename.type = "button";
+  rename.dataset.action = "rename-student";
+  rename.dataset.studentId = String(student.id);
+
+  const remove = element("button", "btn-inline danger", "Elimina");
+  remove.type = "button";
+  remove.dataset.action = "delete-student";
+  remove.dataset.studentId = String(student.id);
+
+  actions.append(rename, remove);
+  cell.append(actions);
+  return cell;
+}
+
+// The name cell in rename mode: a labelled text input plus "Desa" and
+// "Cancel·la".
+function renamingNameCell(student) {
+  const cell = element("th", "student editing");
+  cell.scope = "row";
+
+  const label = element("label", "editor-label", "Nom de l'alumne");
+  const input = element("input", "editor-text");
+  input.type = "text";
+  input.value = student.name;
+  label.htmlFor = input.id = `name-${student.id}`;
+
+  const save = element("button", "btn", "Desa");
+  save.type = "button";
+  save.dataset.action = "save-student";
+  save.dataset.studentId = String(student.id);
+
+  const cancel = element("button", "btn-inline", "Cancel·la");
+  cancel.type = "button";
+  cancel.dataset.action = "cancel-rename";
+  cancel.dataset.studentId = String(student.id);
+
+  cell.append(label, input, save, cancel);
+  return cell;
+}
+
+// The add-student form of the Gestió section.
+function addStudentForm() {
+  const form = element("form", "student-form");
+  form.dataset.action = "add-student";
+  form.noValidate = true;
+
+  const nameField = element("div", "field");
+  const nameLabel = element("label", "field-label", "Nom de l'alumne");
+  const nameInput = element("input", "field-input");
+  nameInput.type = "text";
+  nameInput.value = studentDraft.name;
+  nameLabel.htmlFor = nameInput.id = "student-name";
+  nameField.append(nameLabel, nameInput);
+
+  const groupField = element("div", "field");
+  const groupLabel = element("label", "field-label", "Grup");
+  const groupInput = element("input", "field-input");
+  groupInput.type = "text";
+  groupInput.value = studentDraft.group;
+  groupLabel.htmlFor = groupInput.id = "student-group";
+  groupField.append(groupLabel, groupInput);
+
+  const submit = element("button", "btn", "Afegeix alumne");
+  submit.type = "submit";
+
+  form.append(nameField, groupField, submit);
+  return form;
+}
+
 function render(data) {
   const { practices, students, deliveries } = data;
   const today = new Date().toISOString().slice(0, 10);
@@ -141,8 +226,9 @@ function render(data) {
   const body = element("tbody");
   for (const student of students) {
     const row = element("tr");
-    const nameCell = element("th", "student", student.name);
-    nameCell.scope = "row";
+    const nameCell = editingStudent === student.id
+      ? renamingNameCell(student)
+      : studentNameCell(student);
     row.append(nameCell, element("td", "group", student.group));
     for (const practice of practices) {
       const delivery = deliveries.find(
@@ -202,7 +288,7 @@ function render(data) {
     );
   }
 
-  const management = section("Gestió", element("p", "muted", "Encara no hi ha cap gestió disponible."));
+  const management = section("Gestió", addStudentForm());
 
   app.replaceChildren(
     ...feedback,
@@ -231,6 +317,42 @@ app.addEventListener("click", (event) => {
     editingCell = null;
     errorMessage = null;
     render(lastData);
+    return;
+  }
+  if (action === "rename-student") {
+    editingCell = null;
+    editingStudent = Number(studentId);
+    errorMessage = null;
+    render(lastData);
+    return;
+  }
+  if (action === "cancel-rename") {
+    editingStudent = null;
+    errorMessage = null;
+    render(lastData);
+    return;
+  }
+  if (action === "save-student") {
+    const student = lastData.students.find((item) => item.id === Number(studentId));
+    if (!student) return;
+    const name = target.closest("th")?.querySelector(".editor-text")?.value ?? "";
+    if (!name.trim()) {
+      errorMessage = "El nom de l'alumne no pot estar buit.";
+      render(lastData);
+      return;
+    }
+    renameStudentOnServer(Number(studentId), name, student.group);
+    return;
+  }
+  if (action === "delete-student") {
+    const student = lastData.students.find((item) => item.id === Number(studentId));
+    if (!student) return;
+    const confirmed = window.confirm(
+      `Vols eliminar l'alumne ${student.name} i tots els seus lliuraments?`,
+    );
+    // Cancelling the dialog changes nothing.
+    if (!confirmed) return;
+    deleteStudentOnServer(Number(studentId));
     return;
   }
   if (action === "undo") {
@@ -268,6 +390,29 @@ app.addEventListener("keydown", (event) => {
   if (!cell) return;
   event.preventDefault();
   cell.click();
+});
+
+// The add-student form saves through POST /api/students and re-renders from
+// the response, without a reload.
+app.addEventListener("submit", (event) => {
+  const form = event.target.closest?.("form[data-action='add-student']");
+  if (!form || !lastData) return;
+  event.preventDefault();
+  const name = form.querySelector("#student-name")?.value ?? "";
+  const group = form.querySelector("#student-group")?.value ?? "";
+  studentDraft = { name, group };
+  if (!name.trim()) {
+    errorMessage = "El nom de l'alumne no pot estar buit.";
+    render(lastData);
+    return;
+  }
+  createStudent(name, group);
+});
+
+// Keep what the teacher typed in the add form, so re-renders do not lose it.
+app.addEventListener("input", (event) => {
+  if (event.target.id === "student-name") studentDraft.name = event.target.value;
+  if (event.target.id === "student-group") studentDraft.group = event.target.value;
 });
 
 async function saveDelivery(studentId, practiceId, date) {
@@ -313,6 +458,71 @@ async function undoDeliveryOnServer(studentId, practiceId) {
     render(lastData);
   } catch (error) {
     // The cell keeps its marked state and the error stays visible.
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+// Send a student write request and return the updated document. An error
+// answer becomes an Error with the server message; no answer at all becomes a
+// Catalan message. On failure nothing changes on the page.
+async function sendStudentRequest(url, options = {}) {
+  let response;
+  try {
+    response = await fetch(url, { cache: "no-store", ...options });
+  } catch {
+    throw new Error("No s'ha pogut contactar amb el servidor.");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error ?? `El servidor ha respost amb HTTP ${response.status}.`);
+  }
+  return response.json();
+}
+
+async function createStudent(name, group) {
+  try {
+    lastData = await sendStudentRequest("/api/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, group }),
+    });
+    studentDraft = { name: "", group: "" };
+    errorMessage = null;
+    render(lastData);
+  } catch (error) {
+    // The table keeps its previous state and the error stays visible.
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+async function renameStudentOnServer(studentId, name, group) {
+  try {
+    lastData = await sendStudentRequest(`/api/students/${studentId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, group }),
+    });
+    editingStudent = null;
+    errorMessage = null;
+    render(lastData);
+  } catch (error) {
+    // The row keeps its previous name and the error stays visible.
+    editingStudent = null;
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+async function deleteStudentOnServer(studentId) {
+  try {
+    lastData = await sendStudentRequest(`/api/students/${studentId}`, { method: "DELETE" });
+    editingStudent = null;
+    errorMessage = null;
+    render(lastData);
+  } catch (error) {
+    // The row stays in the table and the error stays visible.
     errorMessage = error.message;
     render(lastData);
   }

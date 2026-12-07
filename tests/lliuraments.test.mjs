@@ -10,6 +10,9 @@ import {
   formatDate,
   markDelivery,
   undoDelivery,
+  addStudent,
+  renameStudent,
+  deleteStudent,
 } from "../webs/lliuraments.js";
 
 test("statusFor returns pending when there is no delivery", () => {
@@ -173,4 +176,85 @@ test("undoDelivery rejects an unmarked pair and unknown ids with 404", () => {
   const unknownPractice = undoDelivery(data, 1, 99);
   assert.equal(unknownPractice.ok, false);
   assert.equal(unknownPractice.status, 404);
+});
+
+test("addStudent adds a student under the next auto id", () => {
+  const data = makeData();
+  const result = addStudent(data, "Nora Bosch", "2DAW");
+  assert.equal(result.ok, true);
+  assert.equal(result.data.students.length, 3);
+  assert.deepEqual(result.data.students.at(-1), { id: 3, name: "Nora Bosch", group: "2DAW" });
+});
+
+test("addStudent does not mutate the input document", () => {
+  const data = makeData();
+  const before = structuredClone(data);
+  const result = addStudent(data, "Nora Bosch", "2DAW");
+  assert.equal(result.ok, true);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.students, data.students);
+  assert.deepEqual(data, before);
+});
+
+test("addStudent trims the name and rejects a missing or blank one with 400", () => {
+  const data = makeData();
+  const trimmed = addStudent(data, "  Nova Alumna  ", " 2DAW ");
+  assert.equal(trimmed.ok, true);
+  assert.equal(trimmed.data.students.at(-1).name, "Nova Alumna");
+  assert.equal(trimmed.data.students.at(-1).group, "2DAW");
+
+  for (const name of [undefined, null, "", "   "]) {
+    const result = addStudent(data, name, "2DAW");
+    assert.equal(result.ok, false, `name ${String(name)} must be rejected`);
+    assert.equal(result.status, 400);
+    assert.equal(typeof result.error, "string");
+  }
+});
+
+test("renameStudent replaces the name and the group", () => {
+  const data = makeData();
+  const result = renameStudent(data, 2, "Marc Puig Vila", "2DAW");
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.data.students.find((item) => item.id === 2),
+    { id: 2, name: "Marc Puig Vila", group: "2DAW" },
+  );
+  // The rest of the document is untouched and the input is not mutated.
+  assert.deepEqual(result.data.students[0], { id: 1, name: "Anna García", group: "2DAM" });
+  assert.deepEqual(data.students[1], { id: 2, name: "Marc Puig", group: "2DAM" });
+});
+
+test("renameStudent rejects a blank name with 400 and an unknown id with 404", () => {
+  const data = makeData();
+  for (const name of [undefined, "", "   "]) {
+    const result = renameStudent(data, 2, name, "2DAM");
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 400);
+    assert.equal(typeof result.error, "string");
+  }
+
+  const unknown = renameStudent(data, 99, "Nom", "2DAM");
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.status, 404);
+  assert.equal(typeof unknown.error, "string");
+});
+
+test("deleteStudent removes the student and all of their deliveries", () => {
+  const data = makeData();
+  const result = deleteStudent(data, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.data.students.length, 1);
+  assert.equal(result.data.students.some((item) => item.id === 1), false);
+  assert.equal(result.data.deliveries.some((item) => item.studentId === 1), false);
+  // The input document is not mutated.
+  assert.equal(data.students.length, 2);
+  assert.equal(data.deliveries.length, 1);
+});
+
+test("deleteStudent rejects an unknown id with 404", () => {
+  const data = makeData();
+  const result = deleteStudent(data, 99);
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 404);
+  assert.equal(typeof result.error, "string");
 });

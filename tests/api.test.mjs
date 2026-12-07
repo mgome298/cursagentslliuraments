@@ -301,3 +301,172 @@ test("no test modifies data/lliuraments.json", async () => {
     await app.close();
   }
 });
+
+function postStudent(app, body) {
+  return fetch(`${app.base}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+function putStudent(app, studentId, body) {
+  return fetch(`${app.base}/api/students/${studentId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+function deleteStudent(app, studentId) {
+  // No body: the id in the URL identifies the student to remove.
+  return fetch(`${app.base}/api/students/${studentId}`, {
+    method: "DELETE",
+    cache: "no-store",
+  });
+}
+
+test("POST /api/students adds a student with the next id and answers the full document", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await postStudent(app, { name: "Nora Bosch", group: "2DAW" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.students.length, 6);
+    assert.equal(document.practices.length, 3);
+    assert.equal(document.deliveries.length, 11);
+    assert.deepEqual(document.students.at(-1), { id: 6, name: "Nora Bosch", group: "2DAW" });
+
+    // The saved file and a later GET /api/data see the new student too.
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.deepEqual(saved.students.at(-1), { id: 6, name: "Nora Bosch", group: "2DAW" });
+    const again = await fetch(`${app.base}/api/data`, { cache: "no-store" });
+    assert.equal((await again.json()).students.length, 6);
+  } finally {
+    await app.close();
+  }
+});
+
+test("POST /api/students with a missing or blank name answers 400 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    for (const body of ["{}", '{"group": "2DAW"}', '{"name": ""}', '{"name": "   "}', "no-es-json"]) {
+      const response = await postStudent(app, body);
+      assert.equal(response.status, 400, `body ${body} must answer 400`);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      const error = await response.json();
+      assert.equal(typeof error.error, "string");
+    }
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT /api/students/:id renames the student and answers the full document", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await putStudent(app, 4, { name: "Iván Soto Gil", group: "2DAW" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.students.length, 5);
+    assert.deepEqual(
+      document.students.find((student) => student.id === 4),
+      { id: 4, name: "Iván Soto Gil", group: "2DAW" },
+    );
+
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.equal(saved.students.find((student) => student.id === 4).name, "Iván Soto Gil");
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT /api/students/:id with a blank name answers 400 and an unknown id 404, changing nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    for (const body of ["{}", '{"name": "   "}', '{"name": ""}']) {
+      const response = await putStudent(app, 4, body);
+      assert.equal(response.status, 400, `body ${body} must answer 400`);
+      assert.equal(typeof (await response.json()).error, "string");
+    }
+
+    const unknown = await putStudent(app, 99, { name: "Ningú", group: "2DAM" });
+    assert.equal(unknown.status, 404);
+    assert.equal(typeof (await unknown.json()).error, "string");
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("DELETE /api/students/:id removes the student and every one of their deliveries", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await deleteStudent(app, 1);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.students.length, 4);
+    assert.equal(document.students.some((student) => student.id === 1), false);
+    // Student 1 had three deliveries: the 11-fixture list drops to 8.
+    assert.equal(document.deliveries.length, 8);
+    assert.equal(document.deliveries.some((item) => item.studentId === 1), false);
+
+    // Neither the response nor the temporary file keeps a delivery of student 1.
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.equal(saved.students.some((student) => student.id === 1), false);
+    assert.equal(saved.deliveries.some((item) => item.studentId === 1), false);
+  } finally {
+    await app.close();
+  }
+});
+
+test("DELETE /api/students/:id with an unknown id answers 404 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    const response = await deleteStudent(app, 99);
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    assert.equal(typeof (await response.json()).error, "string");
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the student routes never modify data/lliuraments.json", async () => {
+  const app = await startTestServer();
+  try {
+    const original = await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8");
+
+    await postStudent(app, { name: "Nova Alumna", group: "2DAW" });
+    await putStudent(app, 4, { name: "Iván Soto Gil", group: "2DAW" });
+    await deleteStudent(app, 1);
+
+    // The temporary copy moved, the original file did not.
+    assert.equal(await readFile(app.dataFile, "utf8") !== original, true);
+    assert.equal(await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8"), original);
+  } finally {
+    await app.close();
+  }
+});

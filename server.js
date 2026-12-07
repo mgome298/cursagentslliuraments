@@ -8,7 +8,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
-import { markDelivery, undoDelivery } from "./webs/lliuraments.js";
+import {
+  addStudent,
+  deleteStudent,
+  markDelivery,
+  renameStudent,
+  undoDelivery,
+} from "./webs/lliuraments.js";
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "webs");
 
@@ -20,6 +26,9 @@ const CONTENT_TYPES = {
 
 // The delivery routes ("/api/deliveries/<studentId>/<practiceId>") have numeric ids.
 const DELIVERY_ROUTE = /^\/api\/deliveries\/(\d+)\/(\d+)$/;
+
+// The student routes ("/api/students/<id>") have a numeric id too.
+const STUDENT_ROUTE = /^\/api\/students\/(\d+)$/;
 
 const MAX_BODY_BYTES = 100 * 1024;
 
@@ -60,6 +69,53 @@ async function saveDocument(dataFile, data) {
   const tempFile = `${dataFile}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(tempFile, `${JSON.stringify(data, null, 2)}\n`, "utf8");
   await rename(tempFile, dataFile);
+}
+
+/**
+ * Read and parse a JSON request body. Answers 400 itself and returns
+ * { ok: false } when the body is too large or is not valid JSON.
+ */
+async function readJsonBody(req, res) {
+  const body = await readBody(req);
+  if (body === null) {
+    sendJson(res, 400, { error: "Request body too large" });
+    return { ok: false };
+  }
+  try {
+    return { ok: true, payload: JSON.parse(body) };
+  } catch {
+    sendJson(res, 400, { error: "Invalid JSON body" });
+    return { ok: false };
+  }
+}
+
+/**
+ * Read the document from disk, apply `mutate` and, when it succeeds, save the
+ * new document and answer 200 with it. A failed mutation answers its status
+ * and error, and nothing is written to disk.
+ */
+async function updateDocument(res, dataFile, mutate) {
+  let result;
+  try {
+    // Read from disk on every request: no in-memory copy of the data.
+    const raw = await readFile(dataFile, "utf8");
+    result = mutate(JSON.parse(raw));
+  } catch {
+    sendJson(res, 404, { error: "Data file not found" });
+    return;
+  }
+
+  if (!result.ok) {
+    sendJson(res, result.status, { error: result.error });
+    return;
+  }
+
+  try {
+    await saveDocument(dataFile, result.data);
+    sendJson(res, 200, result.data);
+  } catch {
+    sendJson(res, 500, { error: "Could not save the data file" });
+  }
 }
 
 /**
@@ -181,6 +237,37 @@ export function createServer(dataFile) {
     }
 
     if (deliveryMatch) {
+      sendJson(res, 404, { error: "Not found" });
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/students") {
+      const body = await readJsonBody(req, res);
+      if (!body.ok) return;
+      await updateDocument(res, dataFile, (data) =>
+        addStudent(data, body.payload?.name, body.payload?.group),
+      );
+      return;
+    }
+
+    const studentMatch = STUDENT_ROUTE.exec(pathname);
+    if (req.method === "PUT" && studentMatch) {
+      const studentId = Number(studentMatch[1]);
+      const body = await readJsonBody(req, res);
+      if (!body.ok) return;
+      await updateDocument(res, dataFile, (data) =>
+        renameStudent(data, studentId, body.payload?.name, body.payload?.group),
+      );
+      return;
+    }
+
+    if (req.method === "DELETE" && studentMatch) {
+      const studentId = Number(studentMatch[1]);
+      await updateDocument(res, dataFile, (data) => deleteStudent(data, studentId));
+      return;
+    }
+
+    if (studentMatch || pathname === "/api/students") {
       sendJson(res, 404, { error: "Not found" });
       return;
     }

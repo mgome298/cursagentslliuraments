@@ -109,6 +109,75 @@ export function markDelivery(data, studentId, practiceId, date) {
 }
 
 /**
+ * Add a student on a copy of the document (the input is never mutated).
+ * The new id is the max existing id + 1.
+ * - missing or blank name -> { ok: false, status: 400, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function addStudent(data, name, group) {
+  const cleanName = typeof name === "string" ? name.trim() : "";
+  if (!cleanName) {
+    return { ok: false, status: 400, error: "The student name is required" };
+  }
+  const cleanGroup = typeof group === "string" ? group.trim() : "";
+  const nextId = data.students.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+  return {
+    ok: true,
+    data: {
+      ...data,
+      students: [...data.students, { id: nextId, name: cleanName, group: cleanGroup }],
+    },
+  };
+}
+
+/**
+ * Replace one student's name and group on a copy of the document (the input is
+ * never mutated).
+ * - missing or blank name -> { ok: false, status: 400, error }
+ * - unknown student -> { ok: false, status: 404, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function renameStudent(data, studentId, name, group) {
+  const cleanName = typeof name === "string" ? name.trim() : "";
+  if (!cleanName) {
+    return { ok: false, status: 400, error: "The student name is required" };
+  }
+  if (!data.students.some((item) => item.id === studentId)) {
+    return { ok: false, status: 404, error: "Unknown student" };
+  }
+  const cleanGroup = typeof group === "string" ? group.trim() : "";
+  return {
+    ok: true,
+    data: {
+      ...data,
+      students: data.students.map((item) =>
+        item.id === studentId ? { ...item, name: cleanName, group: cleanGroup } : item,
+      ),
+    },
+  };
+}
+
+/**
+ * Remove one student and all of their deliveries on a copy of the document
+ * (the input is never mutated).
+ * - unknown student -> { ok: false, status: 404, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function deleteStudent(data, studentId) {
+  if (!data.students.some((item) => item.id === studentId)) {
+    return { ok: false, status: 404, error: "Unknown student" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      students: data.students.filter((item) => item.id !== studentId),
+      deliveries: data.deliveries.filter((item) => item.studentId !== studentId),
+    },
+  };
+}
+
+/**
  * Remove one delivery on a copy of the document (the input is never mutated),
  * which returns that pair to "pending".
  * - unknown student or practice -> { ok: false, status: 404, error }

@@ -230,6 +230,88 @@ td.locked .date {
   text-decoration-thickness: 2px;
 }
 
+/* Student row: the name and its two small text-only actions on one line. */
+.student-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-inline-start: var(--space-2);
+}
+
+/* Small text-only action (rename, cancel, delete): no background, no border. */
+.btn-inline {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.btn-inline:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Delete looks different from the other actions: red text and heavier weight. */
+.btn-inline.danger {
+  color: var(--error-ink);
+  font-weight: 700;
+}
+
+/* The rename editor inside the name cell keeps its own line. */
+.grid th.student.editing {
+  white-space: normal;
+}
+
+.editor-text {
+  background: var(--card);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  margin-block-start: var(--space-1);
+  padding: 2px var(--space-1);
+  width: 140px;
+}
+
+/* Add-student form in the Gestió section. */
+.student-form {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.field-input {
+  background: var(--card);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  padding: var(--space-1) var(--space-2);
+  width: 180px;
+}
+
+.student-form .btn {
+  margin-inline-start: 0;
+}
+
 button:focus-visible,
 input:focus-visible,
 td.editable:focus-visible {
@@ -283,6 +365,21 @@ td.editable:focus-visible {
 
   .grid th.student {
     max-width: 280px;
+  }
+
+  /* The name column fits the name and its two actions on one line. */
+  .grid thead th:first-child {
+    width: 280px;
+  }
+
+  /* A very long name is clipped instead of pushing the actions onto a new
+     line; the full text stays in the DOM for assistive technology. */
+  .grid th.student .student-name {
+    display: inline-block;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
   }
 
   /* The first column stays fixed when the table scrolls horizontally. */

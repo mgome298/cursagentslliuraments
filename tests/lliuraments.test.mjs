@@ -9,6 +9,7 @@ import {
   practiceSummary,
   formatDate,
   markDelivery,
+  undoDelivery,
 } from "../webs/lliuraments.js";
 
 test("statusFor returns pending when there is no delivery", () => {
@@ -130,4 +131,46 @@ test("markDelivery rejects a missing or malformed date with 400", () => {
     assert.equal(result.ok, false, `date ${String(date)} must be rejected`);
     assert.equal(result.status, 400);
   }
+});
+
+test("undoDelivery removes the delivery and the pair becomes pending", () => {
+  const data = makeData();
+  const result = undoDelivery(data, 1, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.data.deliveries.length, 0);
+  assert.equal(
+    result.data.deliveries.some((item) => item.studentId === 1 && item.practiceId === 1),
+    false,
+  );
+  // Status stays derived: the removed pair renders as Pendent again.
+  const remaining = result.data.deliveries.find(
+    (item) => item.studentId === 1 && item.practiceId === 1,
+  );
+  assert.equal(statusFor(remaining, data.practices[0]), "pending");
+});
+
+test("undoDelivery does not mutate the input document", () => {
+  const data = makeData();
+  const before = structuredClone(data);
+  const result = undoDelivery(data, 1, 1);
+  assert.equal(result.ok, true);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.deliveries, data.deliveries);
+  assert.deepEqual(data, before);
+});
+
+test("undoDelivery rejects an unmarked pair and unknown ids with 404", () => {
+  const data = makeData();
+  const unmarked = undoDelivery(data, 2, 2);
+  assert.equal(unmarked.ok, false);
+  assert.equal(unmarked.status, 404);
+  assert.equal(typeof unmarked.error, "string");
+
+  const unknownStudent = undoDelivery(data, 99, 1);
+  assert.equal(unknownStudent.ok, false);
+  assert.equal(unknownStudent.status, 404);
+
+  const unknownPractice = undoDelivery(data, 1, 99);
+  assert.equal(unknownPractice.ok, false);
+  assert.equal(unknownPractice.status, 404);
 });

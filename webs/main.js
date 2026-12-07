@@ -1,7 +1,9 @@
 // Page code: fetches /api/data and renders the grid, the practice summaries
 // and the Resum section. A pending cell is editable: clicking it opens a date
-// picker that saves through PUT /api/deliveries/... and re-renders the page
-// from the server response, without a reload.
+// picker that saves through PUT /api/deliveries/... A marked cell is locked and
+// only offers a "Desfés" button that asks for confirmation and then calls
+// DELETE /api/deliveries/.... Both paths re-render from the server response,
+// without a reload.
 
 import {
   markDelivery,
@@ -89,6 +91,30 @@ function pendingCellContent(student, practice, status) {
   return cell;
 }
 
+// A marked cell is locked: status + date, nothing editable by clicking. The
+// date is announced on hover (cell title) and on keyboard focus (button
+// title); the only action is the text-only "Desfés" button.
+function lockedCellContent(student, practice, delivery, status) {
+  const dateText = formatDate(delivery.date);
+  const cell = element("td", `status ${status} locked`);
+  cell.dataset.label = `${practice.title}: ${STATUS_LABELS[status]}`;
+  cell.title = dateText;
+
+  const undo = element("button", "btn-text", "Desfés");
+  undo.type = "button";
+  undo.title = dateText;
+  undo.dataset.action = "undo";
+  undo.dataset.studentId = String(student.id);
+  undo.dataset.practiceId = String(practice.id);
+
+  cell.append(
+    element("span", "badge", STATUS_LABELS[status]),
+    element("span", "date", dateText),
+    undo,
+  );
+  return cell;
+}
+
 function render(data) {
   const { practices, students, deliveries } = data;
   const today = new Date().toISOString().slice(0, 10);
@@ -137,12 +163,7 @@ function render(data) {
       } else if (!delivery) {
         cell = pendingCellContent(student, practice, status);
       } else {
-        cell = element("td", `status ${status}`);
-        cell.dataset.label = `${practice.title}: ${STATUS_LABELS[status]}`;
-        cell.append(
-          element("span", "badge", STATUS_LABELS[status]),
-          element("span", "date", formatDate(delivery.date)),
-        );
+        cell = lockedCellContent(student, practice, delivery, status);
       }
       row.append(cell);
     }
@@ -192,8 +213,9 @@ function render(data) {
   );
 }
 
-// One delegated listener for the whole page: open the editor, cancel it or
-// save the date. Anything that changes state re-renders from the response.
+// One delegated listener for the whole page: open the editor, cancel it, save
+// the date, or undo a locked delivery after a confirmation. Anything that
+// changes state re-renders from the response.
 app.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
   if (!target || !app.contains(target) || !lastData) return;
@@ -209,6 +231,19 @@ app.addEventListener("click", (event) => {
     editingCell = null;
     errorMessage = null;
     render(lastData);
+    return;
+  }
+  if (action === "undo") {
+    const delivery = lastData.deliveries.find(
+      (item) => item.studentId === Number(studentId) && item.practiceId === Number(practiceId),
+    );
+    if (!delivery) return;
+    const confirmed = window.confirm(
+      `Vols desfer el lliurament del ${formatDate(delivery.date)}?`,
+    );
+    // Cancelling the dialog changes nothing.
+    if (!confirmed) return;
+    undoDeliveryOnServer(Number(studentId), Number(practiceId));
     return;
   }
   if (action === "save") {
@@ -257,6 +292,27 @@ async function saveDelivery(studentId, practiceId, date) {
   } catch (error) {
     // The cell keeps its previous state and the error stays visible.
     editingCell = null;
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+async function undoDeliveryOnServer(studentId, practiceId) {
+  try {
+    const response = await fetch(`/api/deliveries/${studentId}/${practiceId}`, {
+      method: "DELETE",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.error ?? `HTTP ${response.status}`);
+    }
+    editingCell = null;
+    errorMessage = null;
+    lastData = await response.json();
+    render(lastData);
+  } catch (error) {
+    // The cell keeps its marked state and the error stays visible.
     errorMessage = error.message;
     render(lastData);
   }

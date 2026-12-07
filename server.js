@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
-import { markDelivery } from "./webs/lliuraments.js";
+import { markDelivery, undoDelivery } from "./webs/lliuraments.js";
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "webs");
 
@@ -18,7 +18,7 @@ const CONTENT_TYPES = {
   ".js": "text/javascript; charset=utf-8",
 };
 
-// The PUT route is "/api/deliveries/<studentId>/<practiceId>" with numeric ids.
+// The delivery routes ("/api/deliveries/<studentId>/<practiceId>") have numeric ids.
 const DELIVERY_ROUTE = /^\/api\/deliveries\/(\d+)\/(\d+)$/;
 
 const MAX_BODY_BYTES = 100 * 1024;
@@ -51,6 +51,15 @@ function readBody(req) {
       if (!aborted) resolve(Buffer.concat(chunks).toString("utf8"));
     });
   });
+}
+
+/**
+ * Atomic save: write a temp file next to the data, then rename it.
+ */
+async function saveDocument(dataFile, data) {
+  const tempFile = `${dataFile}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(tempFile, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await rename(tempFile, dataFile);
 }
 
 /**
@@ -135,10 +144,35 @@ export function createServer(dataFile) {
       }
 
       try {
-        // Atomic save: write a temp file next to the data, then rename it.
-        const tempFile = `${dataFile}.${process.pid}.${randomUUID()}.tmp`;
-        await writeFile(tempFile, `${JSON.stringify(result.data, null, 2)}\n`, "utf8");
-        await rename(tempFile, dataFile);
+        await saveDocument(dataFile, result.data);
+        sendJson(res, 200, result.data);
+      } catch {
+        sendJson(res, 500, { error: "Could not save the data file" });
+      }
+      return;
+    }
+
+    if (req.method === "DELETE" && deliveryMatch) {
+      const studentId = Number(deliveryMatch[1]);
+      const practiceId = Number(deliveryMatch[2]);
+
+      let result;
+      try {
+        // Read from disk on every request: no in-memory copy of the data.
+        const raw = await readFile(dataFile, "utf8");
+        result = undoDelivery(JSON.parse(raw), studentId, practiceId);
+      } catch {
+        sendJson(res, 404, { error: "Data file not found" });
+        return;
+      }
+
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error });
+        return;
+      }
+
+      try {
+        await saveDocument(dataFile, result.data);
         sendJson(res, 200, result.data);
       } catch {
         sendJson(res, 500, { error: "Could not save the data file" });

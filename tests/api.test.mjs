@@ -133,6 +133,14 @@ function putDelivery(app, studentId, practiceId, body) {
   });
 }
 
+function deleteDelivery(app, studentId, practiceId) {
+  // No body: the pair in the URL identifies the delivery to undo.
+  return fetch(`${app.base}/api/deliveries/${studentId}/${practiceId}`, {
+    method: "DELETE",
+    cache: "no-store",
+  });
+}
+
 test("PUT /api/deliveries/:studentId/:practiceId saves and answers the full document", async () => {
   const app = await startTestServer();
   try {
@@ -210,11 +218,82 @@ test("PUT on a pair that already has a delivery answers 409", async () => {
   }
 });
 
+test("DELETE /api/deliveries/:studentId/:practiceId removes the entry and answers the full document", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await deleteDelivery(app, 1, 1);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.students.length, 5);
+    assert.equal(document.practices.length, 3);
+    assert.equal(document.deliveries.length, 10);
+    assert.equal(
+      document.deliveries.some((d) => d.studentId === 1 && d.practiceId === 1),
+      false,
+    );
+
+    // The saved file no longer has the entry either, so the pair is pending.
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.equal(saved.deliveries.length, 10);
+    assert.equal(
+      saved.deliveries.some((d) => d.studentId === 1 && d.practiceId === 1),
+      false,
+    );
+
+    // Undone pair can be marked again through the normal PUT path.
+    const again = await putDelivery(app, 1, 1, { date: "2026-10-14" });
+    assert.equal(again.status, 200);
+    assert.equal((await again.json()).deliveries.length, 11);
+  } finally {
+    await app.close();
+  }
+});
+
+test("DELETE for an unmarked pair or unknown ids answers 404 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    // (2, 3) has no delivery in the fixture data; 99 is an unknown id.
+    for (const [studentId, practiceId] of [[2, 3], [99, 1], [1, 99]]) {
+      const response = await deleteDelivery(app, studentId, practiceId);
+      assert.equal(response.status, 404, `(${studentId}, ${practiceId}) must answer 404`);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      const body = await response.json();
+      assert.equal(typeof body.error, "string");
+    }
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT on a locked pair answers 409 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    const response = await putDelivery(app, 1, 1, { date: "2026-10-20" });
+    assert.equal(response.status, 409);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    assert.equal(typeof (await response.json()).error, "string");
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
 test("no test modifies data/lliuraments.json", async () => {
   const app = await startTestServer();
   try {
     const original = await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8");
     await putDelivery(app, 4, 3, { date: "2026-12-01" });
+    await deleteDelivery(app, 1, 1);
     // The temporary copy moved, the original file did not.
     assert.equal(await readFile(app.dataFile, "utf8") !== original, true);
     assert.equal(await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8"), original);

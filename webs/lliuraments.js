@@ -107,3 +107,33 @@ export function markDelivery(data, studentId, practiceId, date) {
     },
   };
 }
+
+/**
+ * Remove one delivery on a copy of the document (the input is never mutated),
+ * which returns that pair to "pending".
+ * - unknown student or practice -> { ok: false, status: 404, error }
+ * - the pair has no delivery -> { ok: false, status: 404, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function undoDelivery(data, studentId, practiceId) {
+  const student = data.students.find((item) => item.id === studentId);
+  const practice = data.practices.find((item) => item.id === practiceId);
+  if (!student || !practice) {
+    return { ok: false, status: 404, error: "Unknown student or practice" };
+  }
+  const exists = data.deliveries.some(
+    (item) => item.studentId === studentId && item.practiceId === practiceId,
+  );
+  if (!exists) {
+    return { ok: false, status: 404, error: "This delivery is not marked" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      deliveries: data.deliveries.filter(
+        (item) => !(item.studentId === studentId && item.practiceId === practiceId),
+      ),
+    },
+  };
+}

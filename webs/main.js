@@ -93,6 +93,7 @@ function pendingCellContent(student, practice, status) {
   cell.dataset.action = "edit";
   cell.dataset.studentId = String(student.id);
   cell.dataset.practiceId = String(practice.id);
+  cell.dataset.label = `${practice.title}: ${STATUS_LABELS[status]}`;
   cell.tabIndex = 0;
   cell.setAttribute(
     "aria-label",
@@ -110,6 +111,10 @@ function lockedCellContent(student, practice, delivery, status) {
   const cell = element("td", `status ${status} locked`);
   cell.dataset.label = `${practice.title}: ${STATUS_LABELS[status]}`;
   cell.title = dateText;
+  cell.setAttribute(
+    "aria-label",
+    `${student.name} — ${practice.title}: ${STATUS_LABELS[status]}, ${dateText}.`,
+  );
 
   const undo = element("button", "btn-text", "Desfés");
   undo.type = "button";
@@ -205,9 +210,10 @@ function addStudentForm() {
   return form;
 }
 
-// A practice column header: the title, the due date and the two small
-// text-only actions "Edita" and "Elimina".
-function practiceHeaderCell(practice) {
+// A practice column header: the title, then the due date, the days remaining
+// and the two small text-only actions "Edita" and "Elimina", on lines of
+// small text below the title.
+function practiceHeaderCell(practice, daysRemaining) {
   const cell = element("th", "practice-col");
   cell.scope = "col";
   cell.append(element("span", "col-title", practice.title));
@@ -226,7 +232,11 @@ function practiceHeaderCell(practice) {
   actions.append(edit, remove);
 
   const meta = element("span", "col-meta");
-  meta.append(element("span", "col-date", formatDate(practice.dueDate)), actions);
+  meta.append(
+    element("span", "col-date", formatDate(practice.dueDate)),
+    element("span", "col-days", daysText(daysRemaining)),
+    actions,
+  );
   cell.append(meta);
   return cell;
 }
@@ -307,10 +317,16 @@ function render(data) {
   const headRow = element("tr");
   headRow.append(element("th", null, "Alumne"), element("th", null, "Grup"));
   for (const practice of practices) {
+    const { daysRemaining } = practiceSummary(
+      deliveries,
+      practice,
+      today,
+      students.length,
+    );
     headRow.append(
       editingPractice === practice.id
         ? editingPracticeHeaderCell(practice)
-        : practiceHeaderCell(practice),
+        : practiceHeaderCell(practice, daysRemaining),
     );
   }
   const head = element("thead");
@@ -322,7 +338,10 @@ function render(data) {
     const nameCell = editingStudent === student.id
       ? renamingNameCell(student)
       : studentNameCell(student);
-    row.append(nameCell, element("td", "group", student.group));
+    const groupCell = element("td", "group", student.group);
+    groupCell.dataset.label = "Grup";
+    groupCell.setAttribute("aria-label", student.group ? `Grup: ${student.group}` : "Grup");
+    row.append(nameCell, groupCell);
     for (const practice of practices) {
       const delivery = deliveries.find(
         (item) => item.studentId === student.id && item.practiceId === practice.id,
@@ -338,6 +357,10 @@ function render(data) {
       ) {
         cell = element("td", "status pending editing");
         cell.dataset.label = `${practice.title}: ${STATUS_LABELS[status]}`;
+        cell.setAttribute(
+          "aria-label",
+          `${student.name} — ${practice.title}: ${STATUS_LABELS[status]}.`,
+        );
         cell.append(...editingCellContent(student, practice, today));
       } else if (!delivery) {
         cell = pendingCellContent(student, practice, status);
@@ -349,12 +372,28 @@ function render(data) {
     body.append(row);
   }
   table.append(head, body);
-  const gridSection = section("Avaluació contínua", element("div", "table-wrap"));
-  gridSection.querySelector(".table-wrap").append(table);
+  // With no students there is nothing to show in the grid, so the section
+  // explains how to start instead of leaving a bare header behind.
+  const gridBody = element("div");
+  if (students.length === 0) {
+    gridBody.append(
+      element("p", "muted", "Encara no hi ha cap alumne. Afegeix-ne un al formulari de la secció Gestió."),
+    );
+  } else {
+    const wrap = element("div", "table-wrap");
+    wrap.append(table);
+    gridBody.append(wrap);
+  }
+  const gridSection = section("Avaluació contínua", gridBody);
 
   // One card per practice with its own heading and summary.
   const practiceSection = element("section", "card");
   practiceSection.append(element("h2", null, "Resum de pràctiques"));
+  if (practices.length === 0) {
+    practiceSection.append(
+      element("p", "muted", "Encara no hi ha cap pràctica. Afegeix-ne una al formulari de la secció Gestió."),
+    );
+  }
   for (const practice of practices) {
     const summary = practiceSummary(deliveries, practice, today, students.length);
     const card = element("article", "practice");
@@ -380,6 +419,11 @@ function render(data) {
       element("li", null, `${practice.title} — ${percentText(summary.percent)} · ${daysText(summary.daysRemaining)}`),
     );
   }
+  if (students.length === 0 && practices.length === 0) {
+    resum.querySelector(".resum").append(
+      element("li", "muted", "Encara no hi ha dades per resumir."),
+    );
+  }
 
   const forms = element("div", "forms");
   forms.append(addStudentForm(), addPracticeForm());
@@ -392,6 +436,25 @@ function render(data) {
     resum,
     management,
   );
+
+  // Keyboard flow: when an editor opens, the caret goes to its first field, so
+  // Tab keeps moving forward from where the teacher was.
+  focusOpenEditor();
+}
+
+// Focus the input of the editor that the last render opened (if any). The
+// editors are re-created on every render, so the focus must be restored here.
+function focusOpenEditor() {
+  let id = null;
+  if (editingStudent !== null) {
+    id = `name-${editingStudent}`;
+  } else if (editingPractice !== null) {
+    id = `practice-title-${editingPractice}`;
+  } else if (editingCell) {
+    id = `date-${editingCell.studentId}-${editingCell.practiceId}`;
+  }
+  if (!id) return;
+  app.querySelector(`#${id}`)?.focus();
 }
 
 // One delegated listener for the whole page: open the editor, cancel it, save

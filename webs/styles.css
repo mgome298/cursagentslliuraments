@@ -65,6 +65,7 @@ body {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   margin-block: var(--space-4);
+  overflow-wrap: break-word;
   padding: var(--space-4) var(--space-5);
 }
 
@@ -109,7 +110,8 @@ body {
   font-size: 0.875rem;
 }
 
-.grid thead .col-date {
+.grid thead .col-date,
+.grid thead .col-days {
   display: block;
   color: var(--muted);
   font-size: 0.75rem;
@@ -280,6 +282,33 @@ td.locked .date {
   font-weight: 700;
 }
 
+/* Inside the grid every action (Desfés, Canvia el nom, Edita, Elimina, Desa,
+   Cancel·la) is the same small text-only button: no background, no border.
+   The add forms outside the grid keep their filled primary button. */
+.grid .btn,
+.grid .btn-inline {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.grid .btn-inline.danger {
+  color: var(--error-ink);
+  font-weight: 700;
+}
+
+.grid .btn:hover,
+.grid .btn-inline:hover {
+  filter: none;
+  text-decoration-thickness: 2px;
+}
+
 /* The rename editor inside the name cell keeps its own line. */
 .grid th.student.editing {
   white-space: normal;
@@ -289,7 +318,7 @@ td.locked .date {
    "Desa" / "Cancel·la" buttons. */
 .grid th.practice-col.editing {
   height: auto;
-  max-width: 240px;
+  max-width: 200px;
   white-space: normal;
 }
 
@@ -394,16 +423,38 @@ td.editable:focus-visible {
     white-space: nowrap;
   }
 
-  /* The date form keeps its own line inside the cell. */
+  /* The header row stays stuck to the top of the table while it scrolls. */
+  .grid thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  /* A pending cell being marked keeps one compact line: the (visually hidden)
+     label, the date picker and its two text-only buttons. */
   .grid td.editing {
-    align-items: flex-start;
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
-    flex-direction: column;
+    gap: var(--space-2);
     height: auto;
-    justify-content: center;
     min-height: 44px;
     white-space: normal;
+  }
+
+  .grid td.editing .editor-label {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .grid td.editing .editor-date {
+    flex: 0 1 auto;
+    margin-block-start: 0;
+    width: 130px;
   }
 
   /* A practice header stays narrow and may wrap its title to two lines. */
@@ -438,43 +489,47 @@ td.editable:focus-visible {
     left: 0;
     z-index: 1;
   }
-
   .grid thead th:first-child {
     background: #f5f7fa;
-    position: sticky;
     left: 0;
-    z-index: 1;
+    /* Painted above the other header cells and the sticky name column. */
+    z-index: 3;
   }
 }
 
 /* Mobile: each row becomes a card; the column titles come from data-label. */
 @media (max-width: 699px) {
   .table-wrap {
+    max-width: 100%;
     overflow-x: hidden;
   }
 
   .grid,
+  .grid thead,
   .grid tbody,
   .grid tr,
   .grid th,
   .grid td {
     display: block;
+    max-width: 100%;
     width: auto;
   }
 
-  /* Only the practice headers stay visible, stacked as blocks before the cards. */
+  /* Only the practice headers stay visible, stacked as blocks before the
+     cards; the corner and summary headers are hidden. */
   .grid thead th:not(.practice-col) {
-    clip-path: inset(50%);
-    height: 1px;
-    overflow: hidden;
+    display: none;
   }
 
   .grid thead th.practice-col {
-    display: block;
+    border-bottom: 1px solid var(--line);
+    margin-block-end: var(--space-2);
     max-width: none;
+    padding-block: var(--space-2);
     white-space: normal;
   }
 
+  /* Each student row is a card. */
   .grid tbody tr {
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -482,20 +537,50 @@ td.editable:focus-visible {
     padding: var(--space-2) 0;
   }
 
-  /* One line per cell: label on the left, content on the right. */
+  /* The name cell takes the whole width at the top of the card, with the full
+     name readable and its actions on the same line or just below. */
+  .grid tbody th.student,
+  .grid tbody th.student.editing {
+    background: none;
+    border-bottom: 0;
+    padding-block: var(--space-1) var(--space-2);
+    position: static;
+  }
+
+  .grid .student-name {
+    display: inline;
+    max-width: none;
+    overflow: visible;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  /* One line per cell: the column title on the left, the content on the right. */
   .grid td {
     align-items: baseline;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--space-1) var(--space-2);
     justify-content: space-between;
+    white-space: normal;
   }
 
   .grid td::before {
     color: var(--muted);
     content: attr(data-label);
+    flex: 1 1 50%;
+    font-size: 0.8125rem;
     min-width: 50%;
-    white-space: normal;
+    overflow-wrap: break-word;
     word-break: normal;
+  }
+
+  /* On a phone the actions stay text-only but are big enough to tap. */
+  .grid .btn,
+  .grid .btn-inline,
+  .grid .btn-text {
+    font-size: 0.875rem;
+    padding-block: 2px;
   }
 }

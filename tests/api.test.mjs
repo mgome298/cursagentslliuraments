@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createServer } from "../server.js";
+import { statusFor } from "../webs/lliuraments.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -462,6 +463,210 @@ test("the student routes never modify data/lliuraments.json", async () => {
     await postStudent(app, { name: "Nova Alumna", group: "2DAW" });
     await putStudent(app, 4, { name: "Iván Soto Gil", group: "2DAW" });
     await deleteStudent(app, 1);
+
+    // The temporary copy moved, the original file did not.
+    assert.equal(await readFile(app.dataFile, "utf8") !== original, true);
+    assert.equal(await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8"), original);
+  } finally {
+    await app.close();
+  }
+});
+
+function postPractice(app, body) {
+  return fetch(`${app.base}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+function putPractice(app, practiceId, body) {
+  return fetch(`${app.base}/api/practices/${practiceId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+function deletePractice(app, practiceId) {
+  // No body: the id in the URL identifies the practice to remove.
+  return fetch(`${app.base}/api/practices/${practiceId}`, {
+    method: "DELETE",
+    cache: "no-store",
+  });
+}
+
+test("POST /api/practices adds a practice with the next id and answers the full document", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await postPractice(app, { title: "Arrays", dueDate: "2026-12-20" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.practices.length, 4);
+    assert.equal(document.students.length, 5);
+    assert.equal(document.deliveries.length, 11);
+    assert.deepEqual(document.practices.at(-1), { id: 4, title: "Arrays", dueDate: "2026-12-20" });
+
+    // The saved file and a later GET /api/data see the new practice too.
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.deepEqual(saved.practices.at(-1), { id: 4, title: "Arrays", dueDate: "2026-12-20" });
+    const again = await fetch(`${app.base}/api/data`, { cache: "no-store" });
+    assert.equal((await again.json()).practices.length, 4);
+  } finally {
+    await app.close();
+  }
+});
+
+test("POST /api/practices with a blank title or a bad dueDate answers 400 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    const bodies = [
+      "{}",
+      '{"dueDate": "2026-12-20"}',
+      '{"title": "", "dueDate": "2026-12-20"}',
+      '{"title": "   ", "dueDate": "2026-12-20"}',
+      '{"title": "Arrays"}',
+      '{"title": "Arrays", "dueDate": "20/12/2026"}',
+      '{"title": "Arrays", "dueDate": "2026-02-30"}',
+      "no-es-json",
+    ];
+    for (const body of bodies) {
+      const response = await postPractice(app, body);
+      assert.equal(response.status, 400, `body ${body} must answer 400`);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      const error = await response.json();
+      assert.equal(typeof error.error, "string");
+    }
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT /api/practices/:id edits it and re-derives the delivery statuses", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await putPractice(app, 1, { title: "Variables", dueDate: "2026-10-10" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.practices.length, 3);
+    assert.deepEqual(
+      document.practices.find((practice) => practice.id === 1),
+      { id: 1, title: "Variables", dueDate: "2026-10-10" },
+    );
+
+    // The delivery of student 1 keeps its date but is late now…
+    const delivery = document.deliveries.find(
+      (item) => item.studentId === 1 && item.practiceId === 1,
+    );
+    assert.equal(delivery.date, "2026-10-14");
+    assert.equal(statusFor(delivery, { dueDate: "2026-10-10" }), "late");
+
+    // …and on time again when the due date moves after it.
+    const again = await putPractice(app, 1, { title: "Variables", dueDate: "2026-10-18" });
+    assert.equal(again.status, 200);
+    const updated = await again.json();
+    assert.equal(statusFor(delivery, updated.practices.find((p) => p.id === 1)), "on-time");
+
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.equal(saved.practices.find((practice) => practice.id === 1).dueDate, "2026-10-18");
+    // The delivery date is never rewritten by a practice edit.
+    assert.equal(
+      saved.deliveries.find((item) => item.studentId === 1 && item.practiceId === 1).date,
+      "2026-10-14",
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test("PUT /api/practices/:id with an invalid body answers 400 and an unknown id 404, changing nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    for (const body of [
+      "{}",
+      '{"dueDate": "2026-12-20"}',
+      '{"title": "   ", "dueDate": "2026-12-20"}',
+      '{"title": "Arrays", "dueDate": "2026-13-01"}',
+      "no-es-json",
+    ]) {
+      const response = await putPractice(app, 1, body);
+      assert.equal(response.status, 400, `body ${body} must answer 400`);
+      assert.equal(typeof (await response.json()).error, "string");
+    }
+
+    const unknown = await putPractice(app, 99, { title: "Arrays", dueDate: "2026-12-20" });
+    assert.equal(unknown.status, 404);
+    assert.match(unknown.headers.get("content-type"), /application\/json/);
+    assert.equal(typeof (await unknown.json()).error, "string");
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("DELETE /api/practices/:id removes the practice and every one of its deliveries", async () => {
+  const app = await startTestServer();
+  try {
+    const response = await deletePractice(app, 1);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+
+    const document = await response.json();
+    assert.deepEqual(Object.keys(document).sort(), ["deliveries", "practices", "students"]);
+    assert.equal(document.practices.length, 2);
+    assert.equal(document.practices.some((practice) => practice.id === 1), false);
+    // Four fixture deliveries belong to practice 1: the 11-entry list drops to 7.
+    assert.equal(document.deliveries.length, 7);
+    assert.equal(document.deliveries.some((item) => item.practiceId === 1), false);
+
+    // Neither the response nor the temporary file keeps a delivery of practice 1.
+    const saved = JSON.parse(await readFile(app.dataFile, "utf8"));
+    assert.equal(saved.practices.some((practice) => practice.id === 1), false);
+    assert.equal(saved.deliveries.some((item) => item.practiceId === 1), false);
+  } finally {
+    await app.close();
+  }
+});
+
+test("DELETE /api/practices/:id with an unknown id answers 404 and changes nothing", async () => {
+  const app = await startTestServer();
+  try {
+    const before = await readFile(app.dataFile, "utf8");
+
+    const response = await deletePractice(app, 99);
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    assert.equal(typeof (await response.json()).error, "string");
+
+    assert.equal(await readFile(app.dataFile, "utf8"), before);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the practice routes never modify data/lliuraments.json", async () => {
+  const app = await startTestServer();
+  try {
+    const original = await readFile(path.join(ROOT, "data", "lliuraments.json"), "utf8");
+
+    await postPractice(app, { title: "Arrays", dueDate: "2026-12-20" });
+    await putPractice(app, 2, { title: "Loops", dueDate: "2026-11-30" });
+    await deletePractice(app, 1);
 
     // The temporary copy moved, the original file did not.
     assert.equal(await readFile(app.dataFile, "utf8") !== original, true);

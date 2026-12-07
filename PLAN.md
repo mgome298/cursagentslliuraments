@@ -90,3 +90,5 @@ Two small decisions made that may be revisited before implementation:
 - 2:[done] T02 · Mark a delivery — `tasks/T02-mark-a-delivery.md` (Depends on: T01)
 - 3:[done] T03 · Locked cells and undo — `tasks/T03-locked-cells-and-undo.md` (Depends on: T02)
 - 4:[done] T04 · Manage students — `tasks/T04-manage-students.md`
+- 5:[done] T05 · Manage practices — `tasks/T05-manage-practices.md`
+- 6:[ready] T06 · Polish: mobile and accessibility — `tasks/T06-polish-mobile-and-accessibility.md` (Depends on: T03, T04, T05)

@@ -32,6 +32,11 @@ let errorMessage = null;
 let editingStudent = null;
 let studentDraft = { name: "", group: "" };
 
+// Id of the practice whose column header is being edited (null when none) and
+// the current values of the add-practice form, likewise kept across renders.
+let editingPractice = null;
+let practiceDraft = { title: "", dueDate: "" };
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -200,6 +205,93 @@ function addStudentForm() {
   return form;
 }
 
+// A practice column header: the title, the due date and the two small
+// text-only actions "Edita" and "Elimina".
+function practiceHeaderCell(practice) {
+  const cell = element("th", "practice-col");
+  cell.scope = "col";
+  cell.append(element("span", "col-title", practice.title));
+
+  const actions = element("span", "col-actions");
+  const edit = element("button", "btn-inline", "Edita");
+  edit.type = "button";
+  edit.dataset.action = "edit-practice";
+  edit.dataset.practiceId = String(practice.id);
+
+  const remove = element("button", "btn-inline danger", "Elimina");
+  remove.type = "button";
+  remove.dataset.action = "delete-practice";
+  remove.dataset.practiceId = String(practice.id);
+
+  actions.append(edit, remove);
+
+  const meta = element("span", "col-meta");
+  meta.append(element("span", "col-date", formatDate(practice.dueDate)), actions);
+  cell.append(meta);
+  return cell;
+}
+
+// The practice column header in edit mode: a labelled title input, a labelled
+// due-date input plus "Desa" and "Cancel·la".
+function editingPracticeHeaderCell(practice) {
+  const cell = element("th", "practice-col editing");
+  cell.scope = "col";
+
+  const titleLabel = element("label", "editor-label", "Títol de la pràctica");
+  const titleInput = element("input", "editor-text");
+  titleInput.type = "text";
+  titleInput.value = practice.title;
+  titleLabel.htmlFor = titleInput.id = `practice-title-${practice.id}`;
+
+  const dateLabel = element("label", "editor-label", "Data de lliurament");
+  const dateInput = element("input", "editor-date");
+  dateInput.type = "date";
+  dateInput.value = practice.dueDate;
+  dateLabel.htmlFor = dateInput.id = `practice-date-${practice.id}`;
+
+  const save = element("button", "btn", "Desa");
+  save.type = "button";
+  save.dataset.action = "save-practice";
+  save.dataset.practiceId = String(practice.id);
+
+  const cancel = element("button", "btn-inline", "Cancel·la");
+  cancel.type = "button";
+  cancel.dataset.action = "cancel-practice";
+  cancel.dataset.practiceId = String(practice.id);
+
+  cell.append(titleLabel, titleInput, dateLabel, dateInput, save, cancel);
+  return cell;
+}
+
+// The add-practice form of the Gestió section, after the student form.
+function addPracticeForm() {
+  const form = element("form", "practice-form");
+  form.dataset.action = "add-practice";
+  form.noValidate = true;
+
+  const titleField = element("div", "field");
+  const titleLabel = element("label", "field-label", "Títol de la pràctica");
+  const titleInput = element("input", "field-input");
+  titleInput.type = "text";
+  titleInput.value = practiceDraft.title;
+  titleLabel.htmlFor = titleInput.id = "practice-title";
+  titleField.append(titleLabel, titleInput);
+
+  const dateField = element("div", "field");
+  const dateLabel = element("label", "field-label", "Data de lliurament");
+  const dateInput = element("input", "field-input");
+  dateInput.type = "date";
+  dateInput.value = practiceDraft.dueDate;
+  dateLabel.htmlFor = dateInput.id = "practice-due-date";
+  dateField.append(dateLabel, dateInput);
+
+  const submit = element("button", "btn", "Afegeix pràctica");
+  submit.type = "submit";
+
+  form.append(titleField, dateField, submit);
+  return form;
+}
+
 function render(data) {
   const { practices, students, deliveries } = data;
   const today = new Date().toISOString().slice(0, 10);
@@ -215,10 +307,11 @@ function render(data) {
   const headRow = element("tr");
   headRow.append(element("th", null, "Alumne"), element("th", null, "Grup"));
   for (const practice of practices) {
-    const th = element("th", "practice-col", practice.title);
-    th.scope = "col";
-    th.append(element("span", "col-date", formatDate(practice.dueDate)));
-    headRow.append(th);
+    headRow.append(
+      editingPractice === practice.id
+        ? editingPracticeHeaderCell(practice)
+        : practiceHeaderCell(practice),
+    );
   }
   const head = element("thead");
   head.append(headRow);
@@ -288,7 +381,9 @@ function render(data) {
     );
   }
 
-  const management = section("Gestió", addStudentForm());
+  const forms = element("div", "forms");
+  forms.append(addStudentForm(), addPracticeForm());
+  const management = section("Gestió", forms);
 
   app.replaceChildren(
     ...feedback,
@@ -330,6 +425,39 @@ app.addEventListener("click", (event) => {
     editingStudent = null;
     errorMessage = null;
     render(lastData);
+    return;
+  }
+  if (action === "edit-practice") {
+    editingCell = null;
+    editingPractice = Number(practiceId);
+    errorMessage = null;
+    render(lastData);
+    return;
+  }
+  if (action === "cancel-practice") {
+    editingPractice = null;
+    errorMessage = null;
+    render(lastData);
+    return;
+  }
+  if (action === "save-practice") {
+    const cell = target.closest("th");
+    const title = cell?.querySelector(".editor-text")?.value ?? "";
+    const dueDate = cell?.querySelector(".editor-date")?.value ?? "";
+    // The server validates the title and the date; a rejection shows its
+    // message and the header keeps the practice as it was.
+    updatePracticeOnServer(Number(practiceId), title, dueDate);
+    return;
+  }
+  if (action === "delete-practice") {
+    const practice = lastData.practices.find((item) => item.id === Number(practiceId));
+    if (!practice) return;
+    const confirmed = window.confirm(
+      `Vols eliminar la pràctica ${practice.title} i tots els seus lliuraments?`,
+    );
+    // Cancelling the dialog changes nothing.
+    if (!confirmed) return;
+    deletePracticeOnServer(Number(practiceId));
     return;
   }
   if (action === "save-student") {
@@ -392,27 +520,40 @@ app.addEventListener("keydown", (event) => {
   cell.click();
 });
 
-// The add-student form saves through POST /api/students and re-renders from
-// the response, without a reload.
+// The add-student and add-practice forms save through the API and re-render
+// from the response, without a reload.
 app.addEventListener("submit", (event) => {
-  const form = event.target.closest?.("form[data-action='add-student']");
+  const form = event.target.closest?.("form[data-action]");
   if (!form || !lastData) return;
   event.preventDefault();
-  const name = form.querySelector("#student-name")?.value ?? "";
-  const group = form.querySelector("#student-group")?.value ?? "";
-  studentDraft = { name, group };
-  if (!name.trim()) {
-    errorMessage = "El nom de l'alumne no pot estar buit.";
-    render(lastData);
+
+  if (form.dataset.action === "add-student") {
+    const name = form.querySelector("#student-name")?.value ?? "";
+    const group = form.querySelector("#student-group")?.value ?? "";
+    studentDraft = { name, group };
+    if (!name.trim()) {
+      errorMessage = "El nom de l'alumne no pot estar buit.";
+      render(lastData);
+      return;
+    }
+    createStudent(name, group);
     return;
   }
-  createStudent(name, group);
+
+  if (form.dataset.action === "add-practice") {
+    const title = form.querySelector("#practice-title")?.value ?? "";
+    const dueDate = form.querySelector("#practice-due-date")?.value ?? "";
+    practiceDraft = { title, dueDate };
+    createPractice(title, dueDate);
+  }
 });
 
-// Keep what the teacher typed in the add form, so re-renders do not lose it.
+// Keep what the teacher typed in the add forms, so re-renders do not lose it.
 app.addEventListener("input", (event) => {
   if (event.target.id === "student-name") studentDraft.name = event.target.value;
   if (event.target.id === "student-group") studentDraft.group = event.target.value;
+  if (event.target.id === "practice-title") practiceDraft.title = event.target.value;
+  if (event.target.id === "practice-due-date") practiceDraft.dueDate = event.target.value;
 });
 
 async function saveDelivery(studentId, practiceId, date) {
@@ -463,10 +604,10 @@ async function undoDeliveryOnServer(studentId, practiceId) {
   }
 }
 
-// Send a student write request and return the updated document. An error
-// answer becomes an Error with the server message; no answer at all becomes a
+// Send a write request and return the updated document. An error answer
+// becomes an Error with the server message; no answer at all becomes a
 // Catalan message. On failure nothing changes on the page.
-async function sendStudentRequest(url, options = {}) {
+async function sendWriteRequest(url, options = {}) {
   let response;
   try {
     response = await fetch(url, { cache: "no-store", ...options });
@@ -482,7 +623,7 @@ async function sendStudentRequest(url, options = {}) {
 
 async function createStudent(name, group) {
   try {
-    lastData = await sendStudentRequest("/api/students", {
+    lastData = await sendWriteRequest("/api/students", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, group }),
@@ -499,7 +640,7 @@ async function createStudent(name, group) {
 
 async function renameStudentOnServer(studentId, name, group) {
   try {
-    lastData = await sendStudentRequest(`/api/students/${studentId}`, {
+    lastData = await sendWriteRequest(`/api/students/${studentId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, group }),
@@ -517,12 +658,61 @@ async function renameStudentOnServer(studentId, name, group) {
 
 async function deleteStudentOnServer(studentId) {
   try {
-    lastData = await sendStudentRequest(`/api/students/${studentId}`, { method: "DELETE" });
+    lastData = await sendWriteRequest(`/api/students/${studentId}`, { method: "DELETE" });
     editingStudent = null;
     errorMessage = null;
     render(lastData);
   } catch (error) {
     // The row stays in the table and the error stays visible.
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+async function createPractice(title, dueDate) {
+  try {
+    lastData = await sendWriteRequest("/api/practices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, dueDate }),
+    });
+    practiceDraft = { title: "", dueDate: "" };
+    errorMessage = null;
+    render(lastData);
+  } catch (error) {
+    // The table keeps its previous state and the error stays visible.
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+async function updatePracticeOnServer(practiceId, title, dueDate) {
+  try {
+    lastData = await sendWriteRequest(`/api/practices/${practiceId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, dueDate }),
+    });
+    editingPractice = null;
+    errorMessage = null;
+    render(lastData);
+  } catch (error) {
+    // The header keeps its previous state and the error stays visible.
+    editingPractice = null;
+    errorMessage = error.message;
+    render(lastData);
+  }
+}
+
+async function deletePracticeOnServer(practiceId) {
+  try {
+    lastData = await sendWriteRequest(`/api/practices/${practiceId}`, { method: "DELETE" });
+    editingPractice = null;
+    editingCell = null;
+    errorMessage = null;
+    render(lastData);
+  } catch (error) {
+    // The column stays in the table and the error stays visible.
     errorMessage = error.message;
     render(lastData);
   }

@@ -13,6 +13,9 @@ import {
   addStudent,
   renameStudent,
   deleteStudent,
+  addPractice,
+  editPractice,
+  deletePractice,
 } from "../webs/lliuraments.js";
 
 test("statusFor returns pending when there is no delivery", () => {
@@ -254,6 +257,139 @@ test("deleteStudent removes the student and all of their deliveries", () => {
 test("deleteStudent rejects an unknown id with 404", () => {
   const data = makeData();
   const result = deleteStudent(data, 99);
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 404);
+  assert.equal(typeof result.error, "string");
+});
+
+test("addPractice adds a practice under the next auto id", () => {
+  const data = makeData();
+  const result = addPractice(data, "Arrays", "2026-12-10");
+  assert.equal(result.ok, true);
+  assert.equal(result.data.practices.length, 3);
+  assert.deepEqual(result.data.practices.at(-1), {
+    id: 3,
+    title: "Arrays",
+    dueDate: "2026-12-10",
+  });
+  // The rest of the document is untouched.
+  assert.deepEqual(result.data.students, data.students);
+  assert.deepEqual(result.data.deliveries, data.deliveries);
+});
+
+test("addPractice does not mutate the input document", () => {
+  const data = makeData();
+  const before = structuredClone(data);
+  const result = addPractice(data, "Arrays", "2026-12-10");
+  assert.equal(result.ok, true);
+  assert.notEqual(result.data, data);
+  assert.notEqual(result.data.practices, data.practices);
+  assert.deepEqual(data, before);
+});
+
+test("addPractice trims the title and rejects a blank one with 400", () => {
+  const data = makeData();
+  const trimmed = addPractice(data, "  Arrays  ", "2026-12-10");
+  assert.equal(trimmed.ok, true);
+  assert.equal(trimmed.data.practices.at(-1).title, "Arrays");
+
+  for (const title of [undefined, null, "", "   "]) {
+    const result = addPractice(data, title, "2026-12-10");
+    assert.equal(result.ok, false, `title ${String(title)} must be rejected`);
+    assert.equal(result.status, 400);
+    assert.equal(typeof result.error, "string");
+  }
+});
+
+test("addPractice rejects a missing or invalid dueDate with 400", () => {
+  const data = makeData();
+  for (const dueDate of [undefined, "", "10/12/2026", "2026-13-01", "2026-02-30"]) {
+    const result = addPractice(data, "Arrays", dueDate);
+    assert.equal(result.ok, false, `dueDate ${String(dueDate)} must be rejected`);
+    assert.equal(result.status, 400);
+    assert.equal(typeof result.error, "string");
+  }
+  // The document is untouched after every rejection.
+  assert.equal(data.practices.length, 2);
+});
+
+test("editPractice replaces the title and the due date", () => {
+  const data = makeData();
+  const result = editPractice(data, 2, "Loops", "2026-11-30");
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.data.practices.find((item) => item.id === 2),
+    { id: 2, title: "Loops", dueDate: "2026-11-30" },
+  );
+  // The other practice and the input document stay as they were.
+  assert.deepEqual(result.data.practices[0], data.practices[0]);
+  assert.deepEqual(data.practices[1], { id: 2, title: "Control Structures", dueDate: "2026-11-05" });
+});
+
+test("editPractice re-derives the delivery status against the new dueDate", () => {
+  const data = makeData();
+  // The only delivery is student 1 on practice 1 at 2026-10-14, on time
+  // against the original due date of 2026-10-15.
+  const delivery = data.deliveries[0];
+  assert.equal(statusFor(delivery, data.practices[0]), "on-time");
+
+  // Moving the due date before the delivery date makes it late.
+  const late = editPractice(data, 1, "Variables and Types", "2026-10-13");
+  assert.equal(late.ok, true);
+  assert.equal(statusFor(delivery, late.data.practices[0]), "late");
+
+  // Moving it after the delivery date makes it on time again.
+  const onTime = editPractice(data, 1, "Variables and Types", "2026-10-20");
+  assert.equal(onTime.ok, true);
+  assert.equal(statusFor(delivery, onTime.data.practices[0]), "on-time");
+
+  // The delivery date itself is never rewritten, so the cell stays marked.
+  assert.deepEqual(onTime.data.deliveries, data.deliveries);
+  assert.deepEqual(late.data.deliveries, data.deliveries);
+});
+
+test("editPractice rejects a blank title or an invalid dueDate with 400", () => {
+  const data = makeData();
+  for (const title of [undefined, "", "   "]) {
+    const result = editPractice(data, 1, title, "2026-10-15");
+    assert.equal(result.ok, false, `title ${String(title)} must be rejected`);
+    assert.equal(result.status, 400);
+    assert.equal(typeof result.error, "string");
+  }
+  for (const dueDate of [undefined, "", "15/10/2026", "2026-02-30"]) {
+    const result = editPractice(data, 1, "Variables and Types", dueDate);
+    assert.equal(result.ok, false, `dueDate ${String(dueDate)} must be rejected`);
+    assert.equal(result.status, 400);
+    assert.equal(typeof result.error, "string");
+  }
+});
+
+test("editPractice rejects an unknown id with 404", () => {
+  const data = makeData();
+  const result = editPractice(data, 99, "Arrays", "2026-12-10");
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 404);
+  assert.equal(typeof result.error, "string");
+});
+
+test("deletePractice removes the practice and all of its deliveries", () => {
+  const data = makeData();
+  const result = deletePractice(data, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.data.practices.length, 1);
+  assert.equal(result.data.practices.some((item) => item.id === 1), false);
+  assert.equal(result.data.deliveries.some((item) => item.practiceId === 1), false);
+  // The fixture's only delivery belongs to practice 1, so none is left.
+  assert.equal(result.data.deliveries.length, 0);
+  assert.equal(result.data.students.length, 2);
+  // The input document is not mutated.
+  assert.equal(data.practices.length, 2);
+  assert.equal(data.deliveries.length, 1);
+});
+
+test("deletePractice rejects an unknown id with 404", () => {
+  const data = makeData();
+  const result = deletePractice(data, 99);
   assert.equal(result.ok, false);
   assert.equal(result.status, 404);
   assert.equal(typeof result.error, "string");

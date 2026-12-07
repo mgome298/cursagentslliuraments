@@ -9,8 +9,11 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 import {
+  addPractice,
   addStudent,
+  deletePractice,
   deleteStudent,
+  editPractice,
   markDelivery,
   renameStudent,
   undoDelivery,
@@ -29,6 +32,9 @@ const DELIVERY_ROUTE = /^\/api\/deliveries\/(\d+)\/(\d+)$/;
 
 // The student routes ("/api/students/<id>") have a numeric id too.
 const STUDENT_ROUTE = /^\/api\/students\/(\d+)$/;
+
+// The practice routes ("/api/practices/<id>") use a numeric id as well.
+const PRACTICE_ROUTE = /^\/api\/practices\/(\d+)$/;
 
 const MAX_BODY_BYTES = 100 * 1024;
 
@@ -268,6 +274,37 @@ export function createServer(dataFile) {
     }
 
     if (studentMatch || pathname === "/api/students") {
+      sendJson(res, 404, { error: "Not found" });
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/practices") {
+      const body = await readJsonBody(req, res);
+      if (!body.ok) return;
+      await updateDocument(res, dataFile, (data) =>
+        addPractice(data, body.payload?.title, body.payload?.dueDate),
+      );
+      return;
+    }
+
+    const practiceMatch = PRACTICE_ROUTE.exec(pathname);
+    if (req.method === "PUT" && practiceMatch) {
+      const practiceId = Number(practiceMatch[1]);
+      const body = await readJsonBody(req, res);
+      if (!body.ok) return;
+      await updateDocument(res, dataFile, (data) =>
+        editPractice(data, practiceId, body.payload?.title, body.payload?.dueDate),
+      );
+      return;
+    }
+
+    if (req.method === "DELETE" && practiceMatch) {
+      const practiceId = Number(practiceMatch[1]);
+      await updateDocument(res, dataFile, (data) => deletePractice(data, practiceId));
+      return;
+    }
+
+    if (practiceMatch || pathname === "/api/practices") {
       sendJson(res, 404, { error: "Not found" });
       return;
     }

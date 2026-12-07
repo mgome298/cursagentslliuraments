@@ -116,6 +116,25 @@ body {
   font-weight: 400;
 }
 
+/* A practice header: the title, then the due date and its two small
+   text-only actions on one line of small text. */
+.grid thead .col-title {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.grid thead .col-meta {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.grid thead .col-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
 .grid tbody th,
 .grid tbody td {
   border-bottom: 1px solid var(--line);
@@ -266,6 +285,29 @@ td.locked .date {
   white-space: normal;
 }
 
+/* The practice header in edit mode: two stacked labelled inputs and the
+   "Desa" / "Cancel·la" buttons. */
+.grid th.practice-col.editing {
+  height: auto;
+  max-width: 240px;
+  white-space: normal;
+}
+
+.grid th.practice-col.editing .editor-label {
+  margin-block-start: var(--space-2);
+}
+
+.grid th.practice-col.editing .editor-text,
+.grid th.practice-col.editing .editor-date {
+  display: block;
+  margin-block-start: var(--space-1);
+}
+
+.grid th.practice-col.editing .btn,
+.grid th.practice-col.editing .btn-inline {
+  margin-block-start: var(--space-2);
+}
+
 .editor-text {
   background: var(--card);
   border: 1px solid var(--muted);
@@ -278,8 +320,14 @@ td.locked .date {
   width: 140px;
 }
 
-/* Add-student form in the Gestió section. */
-.student-form {
+/* Add-student and add-practice forms in the Gestió section. */
+.forms {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.student-form,
+.practice-form {
   align-items: flex-end;
   display: flex;
   flex-wrap: wrap;
@@ -308,7 +356,8 @@ td.locked .date {
   width: 180px;
 }
 
-.student-form .btn {
+.student-form .btn,
+.practice-form .btn {
   margin-inline-start: 0;
 }
 

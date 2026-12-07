@@ -178,6 +178,80 @@ export function deleteStudent(data, studentId) {
 }
 
 /**
+ * Add a practice on a copy of the document (the input is never mutated).
+ * The new id is the max existing id + 1.
+ * - missing or blank title, or an invalid dueDate -> { ok: false, status: 400, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function addPractice(data, title, dueDate) {
+  const cleanTitle = typeof title === "string" ? title.trim() : "";
+  if (!cleanTitle) {
+    return { ok: false, status: 400, error: "The practice title is required" };
+  }
+  if (!isValidDate(dueDate)) {
+    return { ok: false, status: 400, error: "Invalid due date" };
+  }
+  const nextId = data.practices.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices: [...data.practices, { id: nextId, title: cleanTitle, dueDate }],
+    },
+  };
+}
+
+/**
+ * Replace one practice's title and due date on a copy of the document (the
+ * input is never mutated). Status is never stored, so every delivery of that
+ * practice re-derives against the new dueDate.
+ * - missing or blank title, or an invalid dueDate -> { ok: false, status: 400, error }
+ * - unknown practice -> { ok: false, status: 404, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function editPractice(data, practiceId, title, dueDate) {
+  const cleanTitle = typeof title === "string" ? title.trim() : "";
+  if (!cleanTitle) {
+    return { ok: false, status: 400, error: "The practice title is required" };
+  }
+  if (!isValidDate(dueDate)) {
+    return { ok: false, status: 400, error: "Invalid due date" };
+  }
+  if (!data.practices.some((item) => item.id === practiceId)) {
+    return { ok: false, status: 404, error: "Unknown practice" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices: data.practices.map((item) =>
+        item.id === practiceId ? { ...item, title: cleanTitle, dueDate } : item,
+      ),
+    },
+  };
+}
+
+/**
+ * Remove one practice and all of its deliveries on a copy of the document
+ * (the input is never mutated).
+ * - unknown practice -> { ok: false, status: 404, error }
+ * - otherwise -> { ok: true, data } with the new document
+ */
+export function deletePractice(data, practiceId) {
+  if (!data.practices.some((item) => item.id === practiceId)) {
+    return { ok: false, status: 404, error: "Unknown practice" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices: data.practices.filter((item) => item.id !== practiceId),
+      deliveries: data.deliveries.filter((item) => item.practiceId !== practiceId),
+    },
+  };
+}
+
+/**
  * Remove one delivery on a copy of the document (the input is never mutated),
  * which returns that pair to "pending".
  * - unknown student or practice -> { ok: false, status: 404, error }

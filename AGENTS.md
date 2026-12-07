@@ -1,17 +1,18 @@
 # AGENTS.md — OpenCode harness for this project
 
-This repository uses a Spec Driven Development harness: task files in `tasks/`, a task board in PLAN.md, three agents (`.agents/agents/`) and two skills (`.agents/skills/`). `.opencode` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
+This repository uses a Spec Driven Development harness: task files in `tasks/`, a task board in PLAN.md, three agents (`.agents/agents/`), two skills (`.agents/skills/`) and the `/next-task` and `/run-tasks` commands (`.agents/commands/`). `.opencode` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
 
 ## When the task flow runs
 
-The task workflow below runs **only** when the user runs the `/next-task` command or explicitly asks to continue task-driven development. For normal prompts — greetings, questions, debugging help, one-off fixes — answer normally and do **not** touch the "## Tasks" section of PLAN.md.
+The task workflow below runs **only** when the user runs the `/next-task` or `/run-tasks` command or explicitly asks to continue task-driven development. For normal prompts — greetings, questions, debugging help, one-off fixes — answer normally and do **not** touch the "## Tasks" section of PLAN.md.
 
 ## Task-driven development
 
-- Each task is one Markdown file in `tasks/`, with its acceptance criteria. Task files are created as needed; do not invent tasks.
+- Each task is one Markdown file in `tasks/`, following the existing template (Goal, Context, Do not, Acceptance criteria, Tests); each criterion must be verifiable by reading code or running tests. Task files are created as needed; do not invent tasks.
 - The "## Tasks" section of PLAN.md is the **only** source of truth for task order and status. Statuses: `N:[backlog]`, `N:[ready]`, `N:[in progress]`, `N:[in review]`, `N:[done]`.
-- `/next-task` (agent: orchestrator) picks the `[ready]` task with the lowest N, implements that one task only, validates every acceptance criterion, marks the task `[done]` only when all of them pass and `npm test` passes, and makes one commit `"TXX: <title>"`. If validation fails, the task goes back to `[ready]` with the reason written below it in PLAN.md and nothing is committed.
-- One task at a time, always. After finishing (or failing) a task, stop and report — even if other tasks are ready.
+- `/next-task` (agent: orchestrator) picks the `[ready]` task with the lowest N, implements that one task only, validates every acceptance criterion, marks the task `[done]` only when all of them pass and `npm test` passes, moves to `[ready]` every `[backlog]` task whose dependencies are now all done, and makes one commit `"TXX: <title>"`. If validation fails, the task goes back to `[ready]` with the reason written below it in PLAN.md and nothing is committed.
+- `/run-tasks` (agent: orchestrator) repeats the `/next-task` cycle: one task per cycle, re-reading PLAN.md before and after each one. It stops when no `[ready]` task is left, a cycle fails, or `$ARGUMENTS` tasks are done (10 by default), and ends with a summary of the run.
+- One task at a time, always. After finishing (or failing) a task, `/next-task` stops and reports — even if other tasks are ready; only `/run-tasks` starts the next cycle.
 
 ## Agents
 
@@ -30,7 +31,11 @@ The task workflow below runs **only** when the user runs the `/next-task` comman
 - `webs/` — everything the browser loads: `index.html`, `styles.css`, `main.js` (DOM code) and `lliuraments.js` (pure logic, shared by page and server). No web files at the repo root.
 - `data/lliuraments.json` — the data file, read on every request and saved on every change.
 - `tests/` — `lliuraments.test.mjs` (pure logic) and `api.test.mjs` (API over a temporary copy of the data).
-- The app runs with `npm start` and opens at `http://localhost:3000`.
+- `.agents/` — the harness itself: `agents/`, `skills/` and `commands/`. `.opencode` is a symlink to it.
+- `opencode.json` — the OpenCode configuration: the default agent and the permissions that make `git push` ask for confirmation.
+- `package.json` — no dependencies; only the `test` (`node --test`) and `start` (`node server.js`) scripts.
+- `screenshots/` — reference captures (for example the T02 marked delivery); the app and the tests never read them.
+- The app runs with `npm start` and serves at `http://localhost:3000` (or the port in `$PORT`).
 
 ## Validation
 

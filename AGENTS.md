@@ -35,6 +35,7 @@ The task workflow below runs **only** when the user runs the `/next-task` or `/r
 - `opencode.json` — the OpenCode configuration: the default agent and the permissions that make `git push` ask for confirmation.
 - `package.json` — no dependencies; only the `test` (`node --test`) and `start` (`node server.js`) scripts.
 - `screenshots/` — reference captures (for example the T02 marked delivery); the app and the tests never read them.
+- `guia_metode.md` — reusable guide to this method: the phases, the harness files, a map of this repository's paths and a narrative walkthrough. It describes the method, not the app; keep it in sync when the harness changes.
 - The app runs with `npm start` and serves at `http://localhost:3000` (or the port in `$PORT`).
 
 ## Validation
@@ -46,5 +47,5 @@ The task workflow below runs **only** when the user runs the `/next-task` or `/r
 ## Language
 
 - The harness (agents, commands, skills and this AGENTS.md), code, comments, file and function names, JSON keys, PLAN.md, task files and commit messages are **always written in English**, even when the user writes in Catalan.
-- The only Catalan allowed is user-facing text shown in the web UI and the README.md.
+- The only Catalan allowed is user-facing text shown in the web UI, the README.md, `guia_metode.md` and the activity summaries.
 - Answer the user in the user's own language.

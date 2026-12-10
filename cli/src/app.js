@@ -79,3 +79,20 @@ console.log(
   "get_student_summary (invalid id):",
   JSON.stringify(get_student_summary({ studentId: 999 }))
 );
+
+// System message that frames the assistant's role and constraints.
+const SYSTEM_MESSAGE = {
+  role: "system",
+  content:
+    "You are an assistant for a teacher using a command-line tool about assignment deliveries. The user may write in Catalan, Spanish, or English. Always answer in the same language as the user. You cannot access the data directly. You can only request the available functions. Use function calling when you need information about students, their deliveries or their pending assignments. Never invent data.",
+};
+
+// Conversation to send to the model. The first student's first name is written
+// directly into the user message.
+const messages = [
+  SYSTEM_MESSAGE,
+  { role: "user", content: "Quantes pràctiques té pendents Anna?" },
+];
+
+// Show the messages. Do not call any model yet.
+console.log(JSON.stringify(messages, null, 2));

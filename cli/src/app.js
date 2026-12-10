@@ -1,11 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import {
-  get_student_by_name,
-  get_student_summary,
-  get_pending_practices,
-} from "./tools.js";
+import { TOOLS } from "./tools.js";
+import { callModel } from "./llm.js";
 
 // Resolve the settings file relative to this module, not the current directory.
 const settingsPath = path.join(
@@ -49,37 +46,6 @@ loadEnvSettings();
 
 console.log("Lliuraments CLI");
 
-// Read the data file (read-only) to pick the first student for the demo calls.
-const dataPath = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "data",
-  "lliuraments.json"
-);
-const data = JSON.parse(readFileSync(dataPath, "utf8"));
-const firstStudent = data.students[0];
-// The tool matches on first name only, so pass the first name.
-const firstStudentName = firstStudent.name.trim().split(/\s+/)[0];
-
-// Call the tools directly, without any model, and show each result.
-console.log(
-  "get_student_by_name:",
-  JSON.stringify(get_student_by_name({ name: firstStudentName }))
-);
-console.log(
-  "get_student_summary:",
-  JSON.stringify(get_student_summary({ studentId: firstStudent.id }))
-);
-console.log(
-  "get_pending_practices:",
-  JSON.stringify(get_pending_practices({ studentId: firstStudent.id }))
-);
-console.log(
-  "get_student_summary (invalid id):",
-  JSON.stringify(get_student_summary({ studentId: 999 }))
-);
-
 // System message that frames the assistant's role and constraints.
 const SYSTEM_MESSAGE = {
   role: "system",
@@ -94,5 +60,43 @@ const messages = [
   { role: "user", content: "Quantes pràctiques té pendents Anna?" },
 ];
 
-// Show the messages. Do not call any model yet.
-console.log(JSON.stringify(messages, null, 2));
+// Call the model once.
+const message = await callModel(messages);
+
+// If the model requested tool calls, execute each one and show the result.
+// The results are not sent back to the model yet.
+if (message.tool_calls) {
+  for (const toolCall of message.tool_calls) {
+    const name = toolCall.function.name;
+    const rawArguments = toolCall.function.arguments;
+
+    console.log("TOOL CALL DETECTED");
+    console.log(name);
+    console.log(rawArguments);
+
+    // Parse the arguments. If parsing fails, the result is an error object and
+    // the tool is not called.
+    let result;
+    let args;
+    try {
+      args = JSON.parse(rawArguments);
+    } catch {
+      result = { error: "invalid JSON arguments" };
+    }
+
+    // Run the tool; an unknown name yields an error object.
+    if (result === undefined) {
+      if (typeof TOOLS[name] === "function") {
+        result = TOOLS[name](args);
+      } else {
+        result = { error: "unknown function" };
+      }
+    }
+
+    console.log("FUNCTION EXECUTED");
+    console.log(JSON.stringify(result, null, 2));
+  }
+} else {
+  // No tool calls: show the model's text answer.
+  console.log(message.content);
+}

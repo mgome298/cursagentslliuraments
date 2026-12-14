@@ -11,6 +11,7 @@ import {
   studentSummary,
   practiceSummary,
   formatDate,
+  filterStudentsByName,
 } from "./lliuraments.js";
 
 const STATUS_LABELS = { "on-time": "Lliurat", late: "Tard", pending: "Pendent" };
@@ -36,6 +37,9 @@ let studentDraft = { name: "", group: "" };
 // the current values of the add-practice form, likewise kept across renders.
 let editingPractice = null;
 let practiceDraft = { title: "", dueDate: "" };
+
+// Current filter query for the students table (empty string = no filter).
+let filterQuery = "";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -306,6 +310,10 @@ function render(data) {
   const { practices, students, deliveries } = data;
   const today = new Date().toISOString().slice(0, 10);
 
+  // The rows the grid shows: filtered by name, view-only. The summaries and
+  // the Resum section keep using every student.
+  const visibleStudents = filterStudentsByName(students, filterQuery);
+
   // A failed save shows the error and keeps the cell's previous state.
   const error = errorMessage;
   errorMessage = null;
@@ -333,7 +341,7 @@ function render(data) {
   head.append(headRow);
 
   const body = element("tbody");
-  for (const student of students) {
+  for (const student of visibleStudents) {
     const row = element("tr");
     const nameCell = editingStudent === student.id
       ? renamingNameCell(student)
@@ -372,12 +380,29 @@ function render(data) {
     body.append(row);
   }
   table.append(head, body);
+  // Filter bar: a text input that filters the grid rows by student name.
+  const filterBar = element("div", "filter-bar");
+  const filterLabel = element("label", "field-label", "Cerca d'alumnes");
+  const filterInput = element("input", "field-input");
+  filterInput.type = "text";
+  filterInput.value = filterQuery;
+  filterInput.id = "student-filter";
+  filterInput.placeholder = "Nom de l'alumne…";
+  filterLabel.htmlFor = filterInput.id;
+  filterBar.append(filterLabel, filterInput);
+
   // With no students there is nothing to show in the grid, so the section
-  // explains how to start instead of leaving a bare header behind.
+  // explains how to start instead of leaving a bare header behind. A filter
+  // that matches nothing gets its own message.
   const gridBody = element("div");
+  gridBody.append(filterBar);
   if (students.length === 0) {
     gridBody.append(
       element("p", "muted", "Encara no hi ha cap alumne. Afegeix-ne un al formulari de la secció Gestió."),
+    );
+  } else if (visibleStudents.length === 0) {
+    gridBody.append(
+      element("p", "muted", "Cap alumne coincideix amb el filtre"),
     );
   } else {
     const wrap = element("div", "table-wrap");
@@ -612,7 +637,20 @@ app.addEventListener("submit", (event) => {
 });
 
 // Keep what the teacher typed in the add forms, so re-renders do not lose it.
+// The filter input re-renders the grid live and keeps its own focus.
 app.addEventListener("input", (event) => {
+  if (event.target.id === "student-filter") {
+    filterQuery = event.target.value;
+    render(lastData);
+    // Restore focus to the filter input after the re-render, with the caret
+    // at the end so typing continues where the teacher left it.
+    const input = app.querySelector("#student-filter");
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+    return;
+  }
   if (event.target.id === "student-name") studentDraft.name = event.target.value;
   if (event.target.id === "student-group") studentDraft.group = event.target.value;
   if (event.target.id === "practice-title") practiceDraft.title = event.target.value;

@@ -385,6 +385,24 @@ td.locked .date {
   width: 180px;
 }
 
+/* Filter bar above the grid: the label and the search input on one line,
+   wrapping on narrow screens so the page never scrolls horizontally. */
+.filter-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.filter-bar .field-label {
+  white-space: nowrap;
+}
+
+.filter-bar .field-input {
+  max-width: 16rem;
+}
+
 .student-form .btn,
 .practice-form .btn {
   margin-inline-start: 0;

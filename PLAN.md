@@ -92,3 +92,4 @@ Two small decisions made that may be revisited before implementation:
 - 4:[done] T04 · Manage students — `tasks/T04-manage-students.md`
 - 5:[done] T05 · Manage practices — `tasks/T05-manage-practices.md`
 - 6:[done] T06 · Polish: mobile and accessibility — `tasks/T06-polish-mobile-and-accessibility.md` (Depends on: T03, T04, T05)
+- 7:[done] T07 · Filter the students table by name — `tasks/T07-filter-students-by-name.md`

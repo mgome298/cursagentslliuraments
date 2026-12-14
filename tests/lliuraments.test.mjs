@@ -16,6 +16,7 @@ import {
   addPractice,
   editPractice,
   deletePractice,
+  filterStudentsByName,
 } from "../webs/lliuraments.js";
 
 test("statusFor returns pending when there is no delivery", () => {
@@ -393,4 +394,45 @@ test("deletePractice rejects an unknown id with 404", () => {
   assert.equal(result.ok, false);
   assert.equal(result.status, 404);
   assert.equal(typeof result.error, "string");
+});
+
+test("filterStudentsByName returns students whose name contains the query (case-insensitive)", () => {
+  const students = [
+    { id: 1, name: "Anna García", group: "2DAM" },
+    { id: 2, name: "Marc Puig", group: "2DAM" },
+    { id: 3, name: "anna maria", group: "2DAW" },
+  ];
+  const result = filterStudentsByName(students, "anna");
+  assert.equal(result.length, 2);
+  assert.deepEqual(result.map((s) => s.id), [1, 3]);
+});
+
+test("filterStudentsByName does not mutate the input array", () => {
+  const students = [
+    { id: 1, name: "Anna García", group: "2DAM" },
+    { id: 2, name: "Marc Puig", group: "2DAM" },
+  ];
+  const before = structuredClone(students);
+  filterStudentsByName(students, "anna");
+  assert.deepEqual(students, before);
+});
+
+test("filterStudentsByName returns an empty array when nothing matches", () => {
+  const students = [
+    { id: 1, name: "Anna García", group: "2DAM" },
+  ];
+  const result = filterStudentsByName(students, "zzz");
+  assert.deepEqual(result, []);
+});
+
+test("filterStudentsByName returns every student for a blank, whitespace or missing query", () => {
+  const students = [
+    { id: 1, name: "Anna García", group: "2DAM" },
+    { id: 2, name: "Marc Puig", group: "2DAM" },
+  ];
+  for (const query of [undefined, null, "", "   ", "\t"]) {
+    const result = filterStudentsByName(students, query);
+    assert.equal(result.length, 2, `query ${String(query)} must return all students`);
+    assert.deepEqual(result.map((s) => s.id), [1, 2]);
+  }
 });

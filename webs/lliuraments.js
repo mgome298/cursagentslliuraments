@@ -280,3 +280,18 @@ export function undoDelivery(data, studentId, practiceId) {
     },
   };
 }
+
+/**
+ * Filter a list of students by name (case-insensitive substring match).
+ * Returns a new array with the students whose name contains the query.
+ * The input array is never mutated.
+ * A missing, non-string, blank or whitespace-only query returns a copy of
+ * every student.
+ */
+export function filterStudentsByName(students, query) {
+  const cleanQuery = typeof query === "string" ? query.trim().toLowerCase() : "";
+  if (!cleanQuery) return [...students];
+  return students.filter((student) =>
+    student.name.toLowerCase().includes(cleanQuery),
+  );
+}

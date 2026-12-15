@@ -32,6 +32,7 @@ The task workflow below runs **only** when the user runs the `/next-task` or `/r
 - `data/lliuraments.json` — the data file, read on every request and saved on every change. The CLI and the `deliveries` MCP read it; only the web app and the `deliveries` MCP write it.
 - `cli/` — a standalone Node.js command-line "function calling" program, separate from the web app: its own `package.json` (no dependencies, `start` runs `node ./src/app.js`), `src/app.js` (entry point and the function-calling loop), `src/llm.js` (`callModel`) and `src/tools.js` (the tool functions and their definitions). It reads `data/lliuraments.json` read-only and never writes it. Configuration lives in `cli/settings.env` (git-ignored) with `cli/settings.env.example` as the tracked template. Run it with `npm start -- "question"`.
 - `.gitignore` — ignores `*.env`, `*.env.un~` and `node_modules/` so secret files such as `cli/settings.env`, Vim undo files and the `deliveries` MCP dependencies stay out of git, while `*.env.example` templates remain tracked.
+- `.playwright-mcp/` — artifacts written by the Playwright MCP (console logs and page snapshots). It is not tracked: it contains its own `.gitignore` with `*`, so nothing inside it ever enters git.
 - `tests/` — `lliuraments.test.mjs` (pure logic) and `api.test.mjs` (API over a temporary copy of the data).
 - `.agents/` — the harness itself: `agents/`, `skills/`, `commands/` and `mcp/`. `.opencode` is a symlink to it.
 - `.agents/mcp/deliveries/` — the own `deliveries` MCP server: `package.json` (ES modules, only `@modelcontextprotocol/sdk` and `zod`), `server.js`, `server.test.js` and `README.md`. It exposes `list_pending`, `add_delivery` and `remove_delivery`, resolves `data/lliuraments.json` from `import.meta.url`, and its tests use sample data only. Run its tests with `npm --prefix .agents/mcp/deliveries test`.
@@ -58,5 +59,6 @@ The task workflow below runs **only** when the user runs the `/next-task` or `/r
 ## MCPs
 
 - GitHub MCP: configured globally; the token is read from ~/.secrets/github-token. Never write the token in any file.
-- Playwright MCP: available to inspect, debug and interact with websites.
+- Playwright MCP: available to inspect, debug and interact with websites. Its artifacts go to `.playwright-mcp/` (self-ignored).
+- Google Drive and Google Sheets MCPs: configured globally; used to create and fill spreadsheets from `data/lliuraments.json` (e.g. the "Lliuraments" sheet with one row per student: name, on-time deliveries, late deliveries, pending). Note: the Drive MCP can read permissions but has no tool to create them, so sharing a file with a user must be done manually in the Drive UI.
 - `deliveries` MCP: project-local server at `.agents/mcp/deliveries/server.js`, registered in `opencode.json` under `mcp.servers.deliveries` with the command `["node", ".agents/mcp/deliveries/server.js"]`. It exposes `list_pending`, `add_delivery` and `remove_delivery` for `data/lliuraments.json`; use it instead of editing the data file by hand.

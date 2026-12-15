@@ -99,3 +99,9 @@ Two small decisions made that may be revisited before implementation:
 - **Status:** done — all 10 steps of T5 · Projecte «Lliuraments» completed.
 - **Done:** steps 1–10 — MCPs documented in `AGENTS.md`; issue #1 created; task T07 created, implemented and validated (`npm test` 66/66); Playwright capture saved to `docs/captures/lliuraments.png`; issue #1 commented with the implementing commit and closed as completed; the own `deliveries` MCP created in `.agents/mcp/deliveries/` (12/12 tests), registered in `opencode.json` and exercised end-to-end; `AGENTS.md` updated with the three MCPs; all changes committed, tagged `t5` and pushed.
 - **Details:** see `resum_activitat_5.md`.
+
+## Activity 6 progress
+
+- **Status:** done — all 4 steps of T6 · Projecte «Lliuraments» completed.
+- **Done:** steps 1–4 — "Lliuraments" spreadsheet created and filled from `data/lliuraments.json` with the Google Drive/Sheets MCPs (one row per student: on-time, late, pending); shared with the teacher manually in the Drive UI (the Drive MCP has no permission-creation tool); `AGENTS.md` updated with the Google MCPs and `.playwright-mcp/`; all changes committed, tagged `t6` and pushed.
+- **Details:** see `resum_activitat_6.md`.

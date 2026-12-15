@@ -1,6 +1,6 @@
 # AGENTS.md — OpenCode harness for this project
 
-This repository uses a Spec Driven Development harness: task files in `tasks/`, a task board in PLAN.md, three agents (`.agents/agents/`), two skills (`.agents/skills/`) and the `/next-task` and `/run-tasks` commands (`.agents/commands/`). `.opencode` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
+This repository uses a Spec Driven Development harness: task files in `tasks/`, a task board in PLAN.md, three agents (`.agents/agents/`), two skills (`.agents/skills/`), the `/next-task` and `/run-tasks` commands (`.agents/commands/`) and the own `deliveries` MCP server (`.agents/mcp/deliveries/`). `.opencode` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
 
 ## When the task flow runs
 
@@ -27,20 +27,25 @@ The task workflow below runs **only** when the user runs the `/next-task` or `/r
 
 ## Project structure
 
-- `server.js` (repo root) — the only server file: static files + `/api` JSON routes, Node built-ins only (`node:http`, `node:fs`, `node:path`…). It exports `createServer(dataFile)` and only listens when run directly.
+- `server.js` (repo root) — the web app server: static files + `/api` JSON routes, Node built-ins only (`node:http`, `node:fs`, `node:path`…). It exports `createServer(dataFile)` and only listens when run directly.
 - `webs/` — everything the browser loads: `index.html`, `styles.css`, `main.js` (DOM code) and `lliuraments.js` (pure logic, shared by page and server). No web files at the repo root.
-- `data/lliuraments.json` — the data file, read on every request and saved on every change.
+- `data/lliuraments.json` — the data file, read on every request and saved on every change. The CLI and the `deliveries` MCP read it; only the web app and the `deliveries` MCP write it.
+- `cli/` — a standalone Node.js command-line "function calling" program, separate from the web app: its own `package.json` (no dependencies, `start` runs `node ./src/app.js`), `src/app.js` (entry point and the function-calling loop), `src/llm.js` (`callModel`) and `src/tools.js` (the tool functions and their definitions). It reads `data/lliuraments.json` read-only and never writes it. Configuration lives in `cli/settings.env` (git-ignored) with `cli/settings.env.example` as the tracked template. Run it with `npm start -- "question"`.
+- `.gitignore` — ignores `*.env`, `*.env.un~` and `node_modules/` so secret files such as `cli/settings.env`, Vim undo files and the `deliveries` MCP dependencies stay out of git, while `*.env.example` templates remain tracked.
 - `tests/` — `lliuraments.test.mjs` (pure logic) and `api.test.mjs` (API over a temporary copy of the data).
-- `.agents/` — the harness itself: `agents/`, `skills/` and `commands/`. `.opencode` is a symlink to it.
-- `opencode.json` — the OpenCode configuration: the default agent and the permissions that make `git push` ask for confirmation.
+- `.agents/` — the harness itself: `agents/`, `skills/`, `commands/` and `mcp/`. `.opencode` is a symlink to it.
+- `.agents/mcp/deliveries/` — the own `deliveries` MCP server: `package.json` (ES modules, only `@modelcontextprotocol/sdk` and `zod`), `server.js`, `server.test.js` and `README.md`. It exposes `list_pending`, `add_delivery` and `remove_delivery`, resolves `data/lliuraments.json` from `import.meta.url`, and its tests use sample data only. Run its tests with `npm --prefix .agents/mcp/deliveries test`.
+- `opencode.json` — the OpenCode configuration: the default agent, the permissions that make `git push` ask for confirmation, and the local `deliveries` MCP server.
 - `package.json` — no dependencies; only the `test` (`node --test`) and `start` (`node server.js`) scripts.
 - `screenshots/` — reference captures (for example the T02 marked delivery); the app and the tests never read them.
+- `docs/captures/` — additional reference captures, including the Playwright capture of the student filter (`lliuraments.png`); the app and the tests never read them.
 - `guia_metode.md` — reusable guide to this method: the phases, the harness files, a map of this repository's paths and a narrative walkthrough. It describes the method, not the app; keep it in sync when the harness changes.
 - The app runs with `npm start` and serves at `http://localhost:3000` (or the port in `$PORT`).
 
 ## Validation
 
 - Run `npm test` (`node --test`, nothing installed) after every change; a task is done only when all tests pass, not only the new ones.
+- Run `npm --prefix .agents/mcp/deliveries test` after changing the `deliveries` MCP. Its tests use sample data only and never read or modify `data/lliuraments.json`.
 - Nobody runs `npm start` to validate: it never exits. Tests that need the server start `createServer` on port 0 with a temporary copy of the data and close it afterwards.
 - No test may modify `data/lliuraments.json`.
 
@@ -49,3 +54,9 @@ The task workflow below runs **only** when the user runs the `/next-task` or `/r
 - The harness (agents, commands, skills and this AGENTS.md), code, comments, file and function names, JSON keys, PLAN.md, task files and commit messages are **always written in English**, even when the user writes in Catalan.
 - The only Catalan allowed is user-facing text shown in the web UI, the README.md, `guia_metode.md` and the activity summaries.
 - Answer the user in the user's own language.
+
+## MCPs
+
+- GitHub MCP: configured globally; the token is read from ~/.secrets/github-token. Never write the token in any file.
+- Playwright MCP: available to inspect, debug and interact with websites.
+- `deliveries` MCP: project-local server at `.agents/mcp/deliveries/server.js`, registered in `opencode.json` under `mcp.servers.deliveries` with the command `["node", ".agents/mcp/deliveries/server.js"]`. It exposes `list_pending`, `add_delivery` and `remove_delivery` for `data/lliuraments.json`; use it instead of editing the data file by hand.

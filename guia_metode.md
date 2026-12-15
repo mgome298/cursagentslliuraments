@@ -620,6 +620,8 @@ Aquest annex és el mapa de cada peça del mètode al seu path real. Serveix per
 | Resums de sessió | `resum_activitat_1.md` | Configuració, pla i dades inicials. |
 | | `resum_activitat_2.md` | Arnès SDD i T01–T02. |
 | | `resum_activitat_3.md` | T03–T06, `/run-tasks`, README i AGENTS.md. |
+| | `resum_activitat_4.md` | El CLI de function calling (`cli/`). |
+| | `resum_activitat_5.md` | MCPs, *issue* #1, T07, Playwright i l'MCP propi `deliveries`. |
 | Captures de referència | `screenshots/` | Dues captures; ni l'aplicació ni les proves les llegeixen. |
 
 ### A.2 L'arbre (només fitxers del mètode)
@@ -634,6 +636,8 @@ Aquest annex és el mapa de cada peça del mètode al seu path real. Serveix per
 ├── resum_activitat_1.md
 ├── resum_activitat_2.md
 ├── resum_activitat_3.md
+├── resum_activitat_4.md
+├── resum_activitat_5.md
 ├── .agents/
 │   ├── agents/
 │   │   ├── orchestrator.md

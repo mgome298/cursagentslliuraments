@@ -93,3 +93,9 @@ Two small decisions made that may be revisited before implementation:
 - 5:[done] T05 · Manage practices — `tasks/T05-manage-practices.md`
 - 6:[done] T06 · Polish: mobile and accessibility — `tasks/T06-polish-mobile-and-accessibility.md` (Depends on: T03, T04, T05)
 - 7:[done] T07 · Filter the students table by name — `tasks/T07-filter-students-by-name.md`
+
+## Activity 5 progress
+
+- **Status:** done — all 10 steps of T5 · Projecte «Lliuraments» completed.
+- **Done:** steps 1–10 — MCPs documented in `AGENTS.md`; issue #1 created; task T07 created, implemented and validated (`npm test` 66/66); Playwright capture saved to `docs/captures/lliuraments.png`; issue #1 commented with the implementing commit and closed as completed; the own `deliveries` MCP created in `.agents/mcp/deliveries/` (12/12 tests), registered in `opencode.json` and exercised end-to-end; `AGENTS.md` updated with the three MCPs; all changes committed, tagged `t5` and pushed.
+- **Details:** see `resum_activitat_5.md`.

@@ -2,3 +2,5 @@
 *.env
 # Vim undo files may still contain secret environment values
 *.env.un~
+# Node dependencies (e.g. the deliveries MCP)
+node_modules/

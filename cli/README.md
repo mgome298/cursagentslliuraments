@@ -14,4 +14,13 @@ cd cli
 npm start
 ```
 
+## Ask a question
+
+Pass your question as an argument:
+
+```bash
+npm start -- "Quantes pràctiques té pendents Anna?"
+```
+
+The `--` separates npm's own arguments from the ones your program receives.
 The program reads its configuration from `settings.env` (see `settings.env.example`).

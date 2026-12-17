@@ -4,3 +4,5 @@
 *.env.un~
 # Node dependencies (e.g. the deliveries MCP)
 node_modules/
+# Local RAG data and model cache
+.rag/

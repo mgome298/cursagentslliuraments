@@ -105,3 +105,9 @@ Two small decisions made that may be revisited before implementation:
 - **Status:** done — all 4 steps of T6 · Projecte «Lliuraments» completed.
 - **Done:** steps 1–4 — "Lliuraments" spreadsheet created and filled from `data/lliuraments.json` with the Google Drive/Sheets MCPs (one row per student: on-time, late, pending); shared with the teacher manually in the Drive UI (the Drive MCP has no permission-creation tool); `AGENTS.md` updated with the Google MCPs and `.playwright-mcp/`; all changes committed, tagged `t6` and pushed.
 - **Details:** see `resum_activitat_6.md`.
+
+## Activity 7 progress
+
+- **Status:** done — all steps of Activity 7 completed.
+- **Done:** steps 1–6 — `local-rag` MCP configured in `opencode.json` (with `.rag/` git-ignored and the other MCPs disabled locally); `documents/` indexed (2 documents, 648 chunks); `AGENTS.md` updated with the `# Local RAG` section, the `local-rag` MCP line and the new structure; `docs/normativa.md` written with literal quotes and page links from the NOFC; all changes committed and tagged `t7`.
+- **Details:** see `resum_activitat_7.md`.

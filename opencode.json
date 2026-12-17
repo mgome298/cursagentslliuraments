@@ -12,7 +12,62 @@
     "servers": {
       "deliveries": {
         "type": "local",
-        "command": ["node", ".agents/mcp/deliveries/server.js"]
+        "command": ["node", ".agents/mcp/deliveries/server.js"],
+        "disabled": true
+      },
+      "local-rag": {
+        "type": "local",
+        "command": ["npx", "-y", "mcp-local-rag"],
+        "environment": {
+          "BASE_DIR": "/home/moises/Estudi/curs_programacio_agents_2026/cursagentslliuraments/documents",
+          "DB_PATH": "/home/moises/Estudi/curs_programacio_agents_2026/cursagentslliuraments/.rag/lancedb",
+          "CACHE_DIR": "/home/moises/Estudi/curs_programacio_agents_2026/cursagentslliuraments/.rag/models",
+          "MODEL_NAME": "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+          "RAG_DTYPE": "q8"
+        }
+      },
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest"],
+        "disabled": true
+      },
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": {
+          "Authorization": "Bearer {file:~/.secrets/github-token}"
+        },
+        "disabled": true
+      },
+      "google-drive": {
+        "type": "remote",
+        "url": "https://drivemcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.secrets/google-client-id.txt}",
+          "client_secret": "{file:~/.secrets/google-client-secret.txt}",
+          "scope": "https://www.googleapis.com/auth/drive"
+        },
+        "disabled": true
+      },
+      "google-sheets": {
+        "type": "remote",
+        "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.secrets/google-client-id.txt}",
+          "client_secret": "{file:~/.secrets/google-client-secret.txt}",
+          "scope": "https://www.googleapis.com/auth/drive"
+        },
+        "disabled": true
+      },
+      "gmail": {
+        "type": "remote",
+        "url": "https://gmailmcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.secrets/google-client-id.txt}",
+          "client_secret": "{file:~/.secrets/google-client-secret.txt}",
+          "scope": "https://www.googleapis.com/auth/gmail.modify"
+        },
+        "disabled": true
       }
     }
   }
